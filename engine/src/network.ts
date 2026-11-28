@@ -48,6 +48,15 @@ function fail(message: string): never {
   throw new NetworkError(message);
 }
 
+/**
+ * A roundabout ring section (PRD §7.4 rule 10): a connector that leaves another
+ * connector and leads into another connector. Only these may list more than
+ * `[to]` in `next` (the exits leaving at their end point).
+ */
+export function isRingSection(p: CompiledPath, kindOf: (id: string) => CompiledPath['kind'] | undefined): boolean {
+  return isConnectorPath(p) && kindOf(p.from) === 'connector' && kindOf(p.to) === 'connector';
+}
+
 export function loadNetwork(raw: CompiledNetwork): Network {
   if (raw === null || typeof raw !== 'object') fail('not an object');
   if (raw.format !== NETWORK_FORMAT) fail(`format is "${String(raw.format)}", expected "${NETWORK_FORMAT}"`);
@@ -92,7 +101,14 @@ export function loadNetwork(raw: CompiledNetwork): Network {
       const from = resolve(p.from, `${p.id}.from`);
       resolve(p.to, `${p.id}.to`);
       if (!paths[from]!.next.includes(p.id)) fail(`${p.id}.from is ${p.from}, but that path's next doesn't list it`);
-      if (p.next.length !== 1 || p.next[0] !== p.to) fail(`${p.id}.next must be exactly [${p.to}]`);
+      if (isRingSection(p, (id) => paths[byId.get(id) ?? -1]?.kind)) {
+        // Roundabout ring section (PRD §7.4 rule 10): onward around the ring, plus any exits leaving here.
+        if (!p.next.includes(p.to)) fail(`${p.id}.next must include its to (${p.to})`);
+        for (const id of p.next) {
+          const q = paths[resolve(id, `${p.id}.next`)]!;
+          if (!isConnectorPath(q) || q.node !== p.node) fail(`${p.id}.next lists ${id}, which isn't a connector of node ${p.node}`);
+        }
+      } else if (p.next.length !== 1 || p.next[0] !== p.to) fail(`${p.id}.next must be exactly [${p.to}]`);
       for (const c of p.conflicts) resolve(c.path, `${p.id}.conflicts`);
       for (const y of p.yieldTo) resolve(y, `${p.id}.yieldTo`);
       if (typeof p.stop !== 'boolean') fail(`${p.id}.stop must be true or false`);

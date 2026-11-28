@@ -29,6 +29,9 @@ export const YELLOW_SEC = 3;
 export const ALL_RED_SEC = 1;
 /** Critical gap for yields, permissive turns and roundabout entries (s). */
 export const CRITICAL_GAP_SEC = 4;
+/** How many ring sections the entry room check looks along. */
+const MAX_RING_HOPS = 8;
+
 /** Critical gap for ramp merges (s). */
 export const MERGE_GAP_SEC = 3;
 /** A vehicle counts as stopped at the line below this speed... */
@@ -394,14 +397,25 @@ export class Intersections {
   private hasRoom(car: Car, ci: ConnInfo): boolean {
     const occ = this.occ;
     if (!occ) return true;
-    const out = occ.on(ci.to);
-    const rear = out[out.length - 1];
-    let room = this.net.length[ci.to]!;
-    if (rear) {
-      if (rear.v > MOVING_AWAY_SPEED) return true;
-      room = rear.s - lengthOf(rear);
+    const need = lengthOf(car) + paramsOf(car).minGap;
+    let room = -this.claimed[ci.to]!;
+    // Usually `to` is a lane. A roundabout entry leads into a short ring section
+    // (often shorter than a semi), so keep measuring along the ring until
+    // there's enough room or we reach a vehicle.
+    let path = ci.to;
+    for (let hop = 0; hop < MAX_RING_HOPS; hop++) {
+      const out = occ.on(path);
+      const rear = out[out.length - 1];
+      if (rear) {
+        if (rear.v > MOVING_AWAY_SPEED) return true;
+        return room + rear.s - lengthOf(rear) >= need;
+      }
+      room += this.net.length[path]!;
+      if (room >= need) return true;
+      const next = this.info[path];
+      if (this.net.isLane[path] === 1 || !next) return false;
+      path = next.to;
     }
-    room -= this.claimed[ci.to]!;
-    return room >= lengthOf(car) + paramsOf(car).minGap;
+    return room >= need;
   }
 }

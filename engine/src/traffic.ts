@@ -155,11 +155,62 @@ export function lookAhead(
       const there = occ.on(next);
       const rear = there[there.length - 1];
       if (rear !== undefined && rear !== car) leader = { gap: dist + rear.s - lengthOf(rear), speed: rear.v };
+      // Connector → connector (a roundabout ring section): another connector may
+      // feed the same section, e.g. an entry joining the ring. Whoever is closer
+      // to the join goes first (ties by ID); the other follows it in.
+      // And at a split on the ring, a vehicle that just took the other branch may
+      // still have its tail back across the split point.
+      const from = car.route[leg - 1]!;
+      if (net.isLane[next] === 0 && net.isLane[from] === 0) {
+        const merging = mergingLeader(car, net, occ, next, from, dist);
+        if (merging && (!leader || merging.gap < leader.gap)) leader = merging;
+        const tail = divergingTail(net, occ, from, next, dist);
+        if (tail && (!leader || tail.gap < leader.gap)) leader = tail;
+      }
     }
     dist += net.length[next]!;
   }
 
   return { leader, held: false, v0, maxAccel };
+}
+
+/**
+ * The nearest vehicle ahead of `car` on another connector that also leads into
+ * `join`, projected onto `car`'s own approach. `dist` is `car`'s distance to the
+ * start of `join`; `own` is the connector `car` arrives from.
+ */
+function mergingLeader(car: Car, net: Network, occ: Occupancy, join: number, own: number, dist: number): Leader | null {
+  let best: Leader | null = null;
+  for (const p of net.prev[join]!) {
+    if (p === own || net.isLane[p] === 1) continue;
+    for (const c of occ.on(p)) {
+      if (c === car || c.route[c.leg + 1] !== join) continue;
+      const rem = net.length[p]! - c.s;
+      if (rem > dist || (rem === dist && c.id > car.id)) continue;
+      const gap = dist - rem - lengthOf(c);
+      if (!best || gap < best.gap) best = { gap, speed: c.v };
+    }
+  }
+  return best;
+}
+
+/**
+ * The rearmost vehicle on a sibling branch of connector `from` (anything else in
+ * `from`'s `next` but `own`) whose tail still reaches back onto `from`.
+ */
+function divergingTail(net: Network, occ: Occupancy, from: number, own: number, dist: number): Leader | null {
+  let best: Leader | null = null;
+  for (const q of net.next[from]!) {
+    if (q === own) continue;
+    const there = occ.on(q);
+    const rear = there[there.length - 1];
+    if (!rear) continue;
+    const tail = rear.s - lengthOf(rear);
+    if (tail >= 0) continue;
+    const gap = dist + tail;
+    if (!best || gap < best.gap) best = { gap, speed: rear.v };
+  }
+  return best;
 }
 
 /** Acceleration the vehicle would choose right now (IDM capped for slower paths ahead). */
