@@ -1,7 +1,7 @@
 /** Small hand-built networks and presets for engine tests. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { CompiledNetwork, CompiledNode, CompiledPath, CompiledPoint } from '@shared/network.js';
+import type { CompiledNetwork, CompiledNode, CompiledPath, CompiledPoint, ConnectorPath } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
 import { loadNetwork, type Network } from '../src/network.js';
 
@@ -17,7 +17,7 @@ export function lane(id: string, length: number, speedLimit: number, next: strin
   return { id, kind: 'lane', index: 0, edge: id, dir: 'f', laneIndex: 0, fromNode: 'x', toNode: 'y', length, speedLimit, turns: null, next };
 }
 
-export function conn(id: string, from: string, to: string, length: number, speedLimit: number): CompiledPath {
+export function conn(id: string, from: string, to: string, length: number, speedLimit: number): ConnectorPath {
   return { id, kind: 'connector', index: 0, node: 'n', from, to, turn: 'through', length, speedLimit, phase: null, stop: false, conflicts: [], yieldTo: [], next: [to] };
 }
 
@@ -81,4 +81,62 @@ export function yieldJunction(): Network {
     ],
     [{ id: 'n', control: 'yield', phases: null, inPaths: ['M1', 'm1'], connectors: ['Cmaj', 'Cmin'] }],
   );
+}
+
+const ARMS = ['S', 'E', 'N', 'W'] as const;
+
+/** Spawn on every approach lane, sink at the end of every departure lane. */
+function armPoints(): CompiledPoint[] {
+  return ARMS.flatMap((a) => [
+    { id: `from${a}`, type: 'edgeSpawn' as const, weight: 1, access: [{ path: `in${a}`, s: 0 }] },
+    { id: `to${a}`, type: 'edgeSink' as const, weight: 1, access: [{ path: `out${a}`, s: 150 }] },
+  ]);
+}
+
+/**
+ * A one-lane 4-way roundabout in the PRD §7.4 rule 10 format (radius 15 m).
+ * Going counterclockwise, each arm has an exit point then an entry point, so the
+ * ring has 8 sections: R{2k} (arm k's exit → its entry, 6 m) and R{2k+1} (arm
+ * k's entry → the next arm's exit, about 17.6 m). Arms in ring order S, E, N, W.
+ *  - Ring sections ending at an exit point list [next section, exit] in `next`.
+ *  - Entry E{a}: in{a} → R{2k+1}, yields to (and merges with) R{2k}.
+ *  - Exit X{a}: R{2k-1} → out{a}.
+ */
+export function roundabout(): Network {
+  const ring = (i: number) => `R${(i + 8) % 8}`;
+  const long = (2 * Math.PI * 15) / 4 - 6;
+  const paths: CompiledPath[] = [];
+  ARMS.forEach((a, k) => {
+    paths.push(lane(`in${a}`, 150, 13.4, [`E${a}`]), lane(`out${a}`, 150, 13.4, []));
+    // R2k: arm a's exit point → its entry point.
+    paths.push({ ...conn(ring(2 * k), ring(2 * k - 1), ring(2 * k + 1), 6, 6.7), node: 'rb', conflicts: [{ path: `E${a}`, type: 'merge' }] });
+    // R2k+1: entry point → the next arm's exit point, where the next arm's exit leaves.
+    const nextArm = ARMS[(k + 1) % 4]!;
+    paths.push({ ...conn(ring(2 * k + 1), ring(2 * k), ring(2 * k + 2), long, 6.7), node: 'rb', next: [ring(2 * k + 2), `X${nextArm}`] });
+    paths.push({ ...conn(`E${a}`, `in${a}`, ring(2 * k + 1), 12, 6.7), node: 'rb', turn: 'right', yieldTo: [ring(2 * k)], conflicts: [{ path: ring(2 * k), type: 'merge' }] });
+    paths.push({ ...conn(`X${a}`, ring(2 * k - 1), `out${a}`, 12, 6.7), node: 'rb', turn: 'right' });
+  });
+  return network(paths, armPoints(), [
+    { id: 'rb', control: 'roundabout', phases: null, inPaths: ARMS.map((a) => `in${a}`), connectors: paths.filter((p) => p.kind === 'connector').map((p) => p.id) },
+  ]);
+}
+
+/**
+ * The same 4-way junction as an all-way stop: a connector from every approach to
+ * every other arm, each conflicting with every connector from another approach.
+ */
+export function allStopCross(): Network {
+  const paths: CompiledPath[] = [];
+  const ids = (from: string) => ARMS.filter((b) => b !== from).map((b) => `C${from}${b}`);
+  for (const a of ARMS) paths.push(lane(`in${a}`, 150, 13.4, ids(a)), lane(`out${a}`, 150, 13.4, []));
+  for (const a of ARMS) {
+    for (const b of ARMS) {
+      if (a === b) continue;
+      const conflicts = ARMS.filter((x) => x !== a).flatMap((x) => ids(x).map((id) => ({ path: id, type: (id.endsWith(b) ? 'merge' : 'cross') as 'merge' | 'cross' })));
+      paths.push({ ...conn(`C${a}${b}`, `in${a}`, `out${b}`, 20, 6.7), node: 'as', stop: true, conflicts });
+    }
+  }
+  return network(paths, armPoints(), [
+    { id: 'as', control: 'allStop', phases: null, inPaths: ARMS.map((a) => `in${a}`), connectors: paths.filter((p) => p.kind === 'connector').map((p) => p.id) },
+  ]);
 }

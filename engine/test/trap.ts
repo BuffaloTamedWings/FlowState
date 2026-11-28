@@ -17,7 +17,8 @@
  * (widen, left-turn lane, ...) that makes total delay worse in *every* seed. For
  * those, the node whose delay grew most shows where the queue moved to.
  *
- * Roundabout options are skipped: compile rule 10 isn't implemented yet (S6).
+ * Roundabout options are included (S6). Until compile rule 10 lands on the front
+ * end, compiling one throws and the edit is listed as skipped.
  */
 import { readFileSync } from 'node:fs';
 import type { Preset } from '@shared/preset.js';
@@ -71,7 +72,7 @@ export interface Edit {
   apply: (s: Scenario) => void;
 }
 
-/** Every single-element alternative the scenario offers (roundabouts excluded until S6). */
+/** Every single-element alternative the scenario offers. */
 export function edits(s: Scenario): Edit[] {
   const out: Edit[] = [];
   for (const e of s.edges) {
@@ -84,7 +85,7 @@ export function edits(s: Scenario): Edit[] {
   for (const n of s.nodes) {
     if (n.locked) continue;
     for (const o of n.options) {
-      if (o.id === n.selected || o.control === 'roundabout') continue;
+      if (o.id === n.selected) continue;
       out.push({ element: n.id, name: n.name, kind: o.control, option: o.id, apply: (x) => { x.nodes.find((y) => y.id === n.id)!.selected = o.id; } });
     }
   }
