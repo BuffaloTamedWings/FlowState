@@ -4,7 +4,7 @@ Running notes on how the traffic engine works, the decisions behind it, and what
 Kept up to date per milestone, so a new session (or Sashank) can pick up without re-reading the code.
 Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
-**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid** on `backend` (not yet merged).
+**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid**, merged to `main` (PR #12).
 Next: re-run S10 on downtown once it's imported (Sun 11/29); S6 roundabouts once the ring-connector format is settled.
 
 ---
