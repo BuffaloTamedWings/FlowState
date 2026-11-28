@@ -4,8 +4,8 @@ Running notes on how the traffic engine works, the decisions behind it, and what
 Kept up to date per milestone, so a new session (or Sashank) can pick up without re-reading the code.
 Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
-**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11).
-Next: S10 (tuning: demand, signal splits/offsets, LOS C–D target); S6 roundabouts once the ring-connector format is settled.
+**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid** on `backend` (not yet merged).
+Next: re-run S10 on downtown once it's imported (Sun 11/29); S6 roundabouts once the ring-connector format is settled.
 
 ---
 
@@ -53,6 +53,8 @@ seed ─────────────────────────
 | `test/fixtures.ts` | | Tiny hand-built networks/presets for tests (incl. a yield T-junction). |
 | `test/wave.ts` | S1 | Prints the ring-road space-time diagram. |
 | `test/load.ts` | S2 | Loads a compiled file and prints counts, or the validation error. |
+| `test/tune.ts` | S10 | Tuning sweep: demand scale × signal offsets × seeds → busiest-node LOS, backlog, TTI, garage fill. |
+| `test/trap.ts` | S10 | A/B harness: every single-edit layout (compiled with `@web/compile`) vs baseline, same seeds; ranks by total delay; lists added-lane traps. |
 | `test/run.ts` | S9 | Headless harness (`npm run sim`): per-minute lines, throughput, trip delay, per-node delay + LOS, longest queues. |
 
 ## Commands
@@ -184,6 +186,61 @@ seed ─────────────────────────
   | Afternoon | n21 D 50.2 s · n01 E 61.9 s · n02 E 44.6 s · n11 D · n20/n22 C · n12 B · n10/n00/M/D A |
 
   PRD §9.2's calibration target is **LOS C–D at the busiest nodes for morning on the current layout**, so S10 has to bring morning demand down.
+
+## S10: tuning (test grid, 2026-11-28)
+Downtown isn't imported yet (Dev's step 8, Sun 11/29), so everything was tuned on the test grid, with tools that re-run unchanged on downtown (`--network` / `--scenario`).
+
+**Engine changes:**
+- **Parking reserves on entry, not on request** (Sashank approved). A vehicle in the entry queue no longer holds a garage space. If its garage filled while it waited, `Demand.redirect` sends it to another reachable garage with room, else an exit (`parkingFailed`). Result: morning `parkingFailed` went 328 → 0 while garages had room. Test: a parking failure only ever happens when every garage is full.
+- **Signal offsets** (`SignalOffsets`: `'none' | 'progression' | {node: s}`, `new Sim(..., { signalOffsets })`). `progression` is a simple green wave from the busiest signal outward: each neighbour is shifted by the lane's free-flow travel time, aligned to the phase that serves that lane. **Measured: no consistent gain** (morning ≈ same, afternoon slightly worse), so the default stays `'none'` (`DEFAULT_SIGNAL_OFFSETS`). Kept for downtown, where corridors are longer.
+- `Sim.totalDelaySec()`: completed-trip delay + delay so far of vehicles on the map + full wait of queued vehicles. Used to compare layouts.
+- **Gridlock limit stays 300 s.** At tuned demand there are 0 removals, but morning still has single vehicles stopped up to ~230 s on the `e1b` → `n01` permissive-left corridor (to `park-g1`). That's slow but moving, and it's what the player can fix (see the trap below), so cutting it at 120 s would hide it.
+
+**Tuned presets** (`data/presets/*.json`, only the spawn curve changed):
+
+| Preset | Peak (veh/min) | Before | Curve |
+|---|---|---|---|
+| Morning | 24 | 60 | 6 → 18 (5 min) → 24 (15 min) → 12 (25 min) → 6 |
+| Afternoon | 15 | 25 | 6 → 15 (10–20 min) → 6 |
+| Night | 24 | 60 | same shape as morning |
+
+The test grid's signalized capacity tops out around 600–680 finished trips per 30 min. Above about 0.5× the old demand, extra vehicles just queue at the entrances.
+
+**Results, seed average 1–3, 30 min, `tune.ts`:**
+
+| Preset | Busiest nodes | Waiting at 30 min | TTI | Finished | Garages % at 10/20/30 min |
+|---|---|---|---|---|---|
+| Morning | n20 23 s **C**, n01 48 s **D**, M 11 s B | 0 | 3.5 | 464 | 22 / 43 / 61 (filling) |
+| Afternoon | n21 19 s B, n20 15 s B, n11 23 s C | 0 | 3.2 | 338 | 79 / 77 / 77 (flat) |
+| Night | n21 46 s D, n20 20 s B, n10 7 s A | ~30 (garage exits) | 4.3 | 412 | 75 / 52 / 38 (emptying all run) |
+
+The three presets are clearly different: morning fills garages, night drains them steadily (not by minute 20 any more), and afternoon is light and flat. Night's ~30 backlog is vehicles pulling out of mid-block garages into queued streets.
+
+**The added-lane trap** (`trap.ts`, tuned morning, 6 seeds, total delay vs baseline):
+
+| Edit | Δ total delay | Per seed | Effect |
+|---|---|---|---|
+| **Protected-left signal at `n02`** (instead of the all-way stop) | **+17.1%** | +20/16/26/23/7/11 | `n02` E → F |
+| **Left-turn lane on Frontage Rd `eF3`** | **+9.3%** | +3/7/6/27/9/6 | queue moves to ramp merge `M`, B → D |
+| Two-way `e2a` | +5.9% | +3/7/12/7/3/3 | |
+| (contrast) **left-turn lane on 1st Ave `e1b`** | **−23.5%** | all better | fixes the n01 permissive-left starvation |
+| (best) two-way `eB1` | −35.0% | all better | |
+
+No plain `widen` is reliably worse on the test grid; widen results are mixed. **Suggested demo:** add the left-turn lane on `eF3` and watch the ramp merge `M` back up. Then show the same edit on `e1b` actually helping: same fix, different place, opposite result. A protected-left signal at `n02` is the "adding a signal" version. Locked in by tests (`tuning.test.ts`: eF3 worse and e1b better, seeds 1–3).
+
+**Tests (`test/tuning.test.ts`):**
+- tuned presets in range: morning busiest at C–D with garages filling and backlog < 10; afternoon ≤ C with no backlog; night draining across all 30 min and still > 25% full at minute 20;
+- parking failures only when every garage is full; queued vehicles hold no spaces;
+- offsets shift a plan exactly, and progression is deterministic and in range;
+- the trap and its contrast.
+
+Plus: gridlock tests are back to **0 removals** for every tuned preset (3 seeds, with and without trucks). Engine sim test files set `testTimeout: 60_000` because full runs exceed 5 s when the whole suite runs in parallel.
+
+**For downtown (Sunday):**
+1. `npm run compile` the downtown scenario;
+2. `tune.ts --network <downtown compiled> --preset morning|afternoon|night` and pick the scales;
+3. `trap.ts --scenario <downtown scenario>` to find a real-street trap (longer corridors may make plain `widen` traps appear, and may make `progression` offsets worth it);
+4. update presets and the guard tests' expectations.
 
 ## Lanes (decision, 2026-11-23)
 - Each lane is its own path, so a vehicle's lane is just its path. **No mid-block lane changes** (PRD §1/§8.3).

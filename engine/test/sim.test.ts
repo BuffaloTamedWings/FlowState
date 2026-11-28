@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Full multi-minute simulations: allow more than Vitest's 5 s default when the whole suite runs in parallel.
+vi.setConfig({ testTimeout: 60_000 });
 import type { CompletedTrip } from '@shared/messages.js';
 import type { CompiledPoint } from '@shared/network.js';
 import { mulberry32, pickWeighted, poisson } from '../src/rng.js';
@@ -46,11 +49,14 @@ function runFor(sim: Sim, minutes: number) {
 
 describe('demand on the test grid', () => {
   it('requests vehicles at the preset rate', () => {
-    // Morning's curve integrates to 1237.5 vehicles over 30 min.
-    const sim = new Sim(grid(), readPreset('morning'), 20261201);
-    sim.run(1800);
-    expect(sim.counts().requested).toBeGreaterThan(1237.5 * 0.9);
-    expect(sim.counts().requested).toBeLessThan(1237.5 * 1.1);
+    // Expected count = the spawn curve's integral over 30 min (trapezoids, veh/min → veh/s).
+    const p = readPreset('morning');
+    const c = p.spawnRate.curve;
+    let expected = 0;
+    for (let i = 1; i < c.length; i++) expected += ((c[i]![0] - c[i - 1]![0]) * (c[i]![1] + c[i - 1]![1])) / 2 / 60;
+    const total = [1, 2, 3].reduce((n, seed) => { const sim = new Sim(grid(), p, seed); sim.run(1800); return n + sim.counts().requested; }, 0);
+    expect(total / 3).toBeGreaterThan(expected * 0.9);
+    expect(total / 3).toBeLessThan(expected * 1.1);
   });
 
   it('sends about 80% of morning trips to parking while garages have room', () => {

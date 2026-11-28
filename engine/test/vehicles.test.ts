@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Full multi-minute simulations: allow more than Vitest's 5 s default when the whole suite runs in parallel.
+vi.setConfig({ testTimeout: 60_000 });
 import { vehicleCodeOf, withVehicleCode, TICK_FLAG_BRAKING, TICK_FLAG_STOPPED } from '@shared/messages.js';
 import { VEHICLE_TYPES, vehicleTypeByCode } from '@shared/vehicles.js';
 import type { CompiledPoint } from '@shared/network.js';
@@ -100,9 +103,7 @@ describe('vehicle mix on the test grid', () => {
     const allCars = new Sim(grid(), readPreset('morning'), 20261201);
     allCars.run(1800);
     expect(c.finished).toBeGreaterThan(0.85 * allCars.counts().finished);
-    // Morning is over capacity on the signalized test grid (see control.test.ts), so a
-    // few vehicles can queue past the gridlock limit; no deadlock (the drain tests).
-    expect(c.gridlockRemovals).toBeLessThanOrEqual(5);
+    expect(c.gridlockRemovals).toBe(0);
     expect(types.truck).toBeGreaterThan(0);
     expect(types.semi).toBeGreaterThan(0);
     expect(types.car / ids.size).toBeGreaterThan(0.85);
