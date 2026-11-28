@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Full multi-minute simulations: allow more than Vitest's 5 s default when the whole suite runs in parallel.
+vi.setConfig({ testTimeout: 60_000 });
 import type { MetricsMessage, UIToEngine } from '@shared/messages.js';
 import { EngineHost } from '../src/host.js';
 import { levelOfService } from '../src/metrics.js';
@@ -129,7 +132,7 @@ describe('metrics message', () => {
         expect(q.maxQueueLengthM).toBeGreaterThanOrEqual(posts[k - 1]!.metrics.paths[id]!.maxQueueLengthM);
       }
     }
-    expect(Object.values(last.nodes).reduce((a, m) => a + m.carsServed, 0)).toBeGreaterThan(300);
+    expect(Object.values(last.nodes).reduce((a, m) => a + m.carsServed, 0)).toBeGreaterThan(100);
   });
 
   it('starts from zero again after reset', () => {

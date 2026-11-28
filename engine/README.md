@@ -38,6 +38,8 @@ coordinate — the front end owns all geometry.
 - `npm test` — all tests, including the engine's.
 - `npm run typecheck` — covers `engine/src` and `engine/test`.
 - `npm run sim -- [--preset morning|afternoon|night] [--minutes 30] [--seed N] [--network file] [--quiet]` — S9 headless harness: per-minute lines, throughput, trip delay, per-intersection delay and LOS, longest queues.
+- `npx tsx engine/test/tune.ts --preset morning --scales 0.4,0.5 --offsets none,progression --seeds 1,2,3` — S10 tuning sweep: busiest-node delay and LOS, backlog, TTI, garage fill, across seeds.
+- `npx tsx engine/test/trap.ts [--scenario file] [--preset morning] [--seeds 1,2,3] [--kinds widen,...]` — S10 A/B harness: compiles every single-edit layout with `@web/compile` and ranks edits by change in total delay; lists added-lane trap candidates.
 - `npx tsx engine/test/load.ts [file]` — load a compiled network (default: the test grid) and print its counts, or the validation error.
 - `npx tsx engine/test/wave.ts [--cars 60] [--seconds 600] [--row 10]` — print the S1 wave diagram.
   Inside a sandbox that blocks local pipes, use `node --import tsx engine/test/wave.ts` instead.

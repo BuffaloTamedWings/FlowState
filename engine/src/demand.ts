@@ -9,8 +9,11 @@
  *   many cars are parked (as origins) or free spaces (as destinations).
  * - Trip types that can't be satisfied on this map (no such points, nothing
  *   reachable) are skipped and their share falls to the others.
- * - Parking: a vehicle heading for a garage reserves a space at spawn. If every
- *   garage is full it's sent to a reachable exit instead (`parkingFailed`).
+ * - Parking: a vehicle heading for a garage reserves a space when it **enters the
+ *   map** (not while it waits in the entry queue, so queued vehicles don't hog
+ *   spaces). If its garage filled up meanwhile, `redirect` sends it to another
+ *   reachable garage with room, else to an exit (`parkingFailed`). A request made
+ *   while every garage is already full goes straight to an exit.
  * - Vehicle type: from the preset's optional `vehicleMix` (default all cars).
  */
 import type { CompiledPoint, PointAccess } from '@shared/network.js';
@@ -147,6 +150,32 @@ export class Demand {
       if (!r) { oWeights[oi] = 0; continue; }
       return { origin, destination, access: a, route: r.route, endS: r.endS, vehicle: this.pickVehicle(), parkingFailed };
     }
+  }
+
+  /**
+   * At entry: the planned garage has no free space any more. Re-plan from the same
+   * entry point to another reachable garage with room (weighted by free spaces),
+   * or else to a reachable exit, which counts as a parking failure.
+   */
+  redirect(plan: TripPlan): TripPlan {
+    const start = this.net.byId.get(plan.access.path)!;
+    const s = plan.access.s;
+    const reachable = (d: CompiledPoint) => d.id !== plan.origin.id && this.router.costFrom(d.id, start, s) < Infinity;
+    const garages = this.points(['parking']).filter((g) => this.destWeight(g) > 0 && reachable(g));
+    let candidates = garages;
+    let weights = garages.map((g) => this.destWeight(g));
+    let parkingFailed = false;
+    if (candidates.length === 0) {
+      candidates = this.points(EXIT_TYPES).filter(reachable);
+      weights = candidates.map((d) => d.weight);
+      parkingFailed = true;
+    }
+    const i = pickWeighted(this.rng, weights);
+    if (i < 0) return plan; // nowhere else to go: keep the plan (arrival caps at capacity)
+    const destination = candidates[i]!;
+    const r = this.router.route(destination.id, start, s);
+    if (!r) return plan;
+    return { ...plan, destination, route: r.route, endS: r.endS, parkingFailed };
   }
 
   private pickVehicle(): VehicleTypeId {

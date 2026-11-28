@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Full multi-minute simulations: allow more than Vitest's 5 s default when the whole suite runs in parallel.
+vi.setConfig({ testTimeout: 60_000 });
 import type { CompiledNode, ConnectorPath } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
 import { ALL_RED_SEC, bodyPaths, CRITICAL_GAP_SEC, CYCLE_SEC, signalPlan, signalState, YELLOW_SEC } from '../src/control.js';
@@ -252,16 +255,13 @@ describe('a stop sign on a side street (yield node)', () => {
 });
 
 describe('throughput with control on', () => {
-  it('afternoon and night have no gridlock removals; morning only a handful (it is over capacity)', () => {
-    for (const id of ['afternoon', 'night'] as const) {
-      const sim = new Sim(grid(), readPreset(id), 20261201);
-      sim.run(1800);
-      expect(sim.counts().gridlockRemovals, id).toBe(0);
+  it('the tuned presets have no gridlock removals', () => {
+    for (const id of ['morning', 'afternoon', 'night'] as const) {
+      for (const seed of [1, 2, 20261201]) {
+        const sim = new Sim(grid(), readPreset(id), seed);
+        sim.run(1800);
+        expect(sim.counts().gridlockRemovals, `${id} seed ${seed}`).toBe(0);
+      }
     }
-    // Morning's demand exceeds what the signalized test grid can carry (hundreds wait
-    // to enter), so a few vehicles queue past the 300 s limit. S10 tunes demand.
-    const sim = new Sim(grid(), readPreset('morning'), 20261201);
-    sim.run(1800);
-    expect(sim.counts().gridlockRemovals).toBeLessThanOrEqual(5);
   });
 });

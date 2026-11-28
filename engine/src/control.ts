@@ -20,7 +20,7 @@
  *    all-way stops then go first-come-first-served among conflicting approaches;
  *  - merge: ramp connectors yield with a 3 s gap; everything else uses 4 s.
  */
-import type { CompiledNode, ConnectorPath } from '@shared/network.js';
+import type { CompiledNode, CompiledPath, ConnectorPath } from '@shared/network.js';
 import type { Network } from './network.js';
 import { chooseAccel, currentPath, lengthOf, paramsOf, type Car, type Occupancy } from './traffic.js';
 
@@ -141,6 +141,71 @@ interface Approach {
   eta: number;
 }
 
+/**
+ * How signal cycles are offset from each other.
+ *  - `none`: every signal starts its cycle at t = 0.
+ *  - `progression`: a simple green wave. Starting from the busiest signal, each
+ *    neighbouring signal's cycle is shifted by the free-flow travel time along the
+ *    lane between them, so a platoon released at the start of one green arrives at
+ *    the start of the next. Directional (it follows lanes from the root outward).
+ *  - a map of node ID → offset seconds, for hand tuning.
+ */
+export type SignalOffsets = 'none' | 'progression' | Readonly<Record<string, number>>;
+
+/** Compute per-node cycle offsets (s, in [0, CYCLE_SEC)) for signalized nodes. */
+export function signalOffsets(
+  net: Network,
+  plans: ReadonlyMap<string, PhaseWindow[]>,
+  mode: SignalOffsets,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  if (mode === 'none') return out;
+  if (mode !== 'progression') {
+    for (const [id, t] of Object.entries(mode)) out.set(id, ((t % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC);
+    return out;
+  }
+  const coordinated = (id: string) => (plans.get(id)?.length ?? 0) > 1; // single-phase signals are always green
+  const greenStart = (node: string, phase: string | null) => plans.get(node)?.find((w) => w.id === phase)?.greenStart ?? 0;
+  // Phase that releases traffic into `lane` at its from-node, and that serves it at its to-node (prefer through).
+  const phaseInto = (lane: string, node: string) => pickPhase(net.paths.filter((p) => p.kind === 'connector' && p.node === node && p.to === lane));
+  const phaseOut = (lane: string, node: string) => pickPhase(net.paths.filter((p) => p.kind === 'connector' && p.node === node && p.from === lane));
+
+  // Directed links between coordinated signals, via lanes.
+  const links = new Map<string, { to: string; lane: string; travel: number }[]>();
+  for (const p of net.paths) {
+    if (p.kind !== 'lane' || !coordinated(p.fromNode) || !coordinated(p.toNode)) continue;
+    const list = links.get(p.fromNode) ?? [];
+    list.push({ to: p.toNode, lane: p.id, travel: p.length / p.speedLimit });
+    links.set(p.fromNode, list);
+  }
+  for (const l of links.values()) l.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : a.lane < b.lane ? -1 : 1));
+
+  // Roots: busiest first (most incoming lanes), ties by ID, so the result is deterministic.
+  const roots = [...net.nodes.values()].filter((n) => coordinated(n.id))
+    .sort((a, b) => b.inPaths.length - a.inPaths.length || (a.id < b.id ? -1 : 1));
+  for (const root of roots) {
+    if (out.has(root.id)) continue;
+    out.set(root.id, 0);
+    const queue = [root.id];
+    for (let q = 0; q < queue.length; q++) {
+      const from = queue[q]!;
+      for (const link of links.get(from) ?? []) {
+        if (out.has(link.to)) continue;
+        const released = out.get(from)! + greenStart(from, phaseInto(link.lane, from));
+        const t = released + link.travel - greenStart(link.to, phaseOut(link.lane, link.to));
+        out.set(link.to, ((t % CYCLE_SEC) + CYCLE_SEC) % CYCLE_SEC);
+        queue.push(link.to);
+      }
+    }
+  }
+  return out;
+}
+
+function pickPhase(conns: CompiledPath[]): string | null {
+  const c = conns.find((x) => x.kind === 'connector' && x.turn === 'through') ?? conns[0];
+  return c && c.kind === 'connector' ? c.phase : null;
+}
+
 export class Intersections {
   private readonly info: (ConnInfo | null)[];
   private readonly plans = new Map<string, PhaseWindow[]>();
@@ -155,11 +220,15 @@ export class Intersections {
   /** car id → { connector, time it stopped at the line } for `stop: true` approaches. */
   private stopped = new Map<number, { conn: number; at: number }>();
 
-  constructor(private readonly net: Network) {
+  /** Cycle offset per signalized node (s). */
+  readonly offsets: ReadonlyMap<string, number>;
+
+  constructor(private readonly net: Network, offsets: SignalOffsets = 'none') {
     const connById = new Map<string, ConnectorPath>();
     for (const p of net.paths) if (p.kind === 'connector') connById.set(p.id, p);
     const controlOf = new Map<string, string>([...net.nodes.values()].map((n) => [n.id, n.control]));
     for (const n of net.nodes.values()) if (n.phases) this.plans.set(n.id, signalPlan(n, connById));
+    this.offsets = signalOffsets(net, this.plans, offsets);
 
     const idx = (id: string) => net.byId.get(id)!;
     this.info = net.paths.map((p) => {
@@ -238,7 +307,7 @@ export class Intersections {
   signalStateOf(conn: number): SignalState | null {
     const ci = this.info[conn];
     if (!ci || (ci.control !== 'signal' && ci.control !== 'signalProtectedLeft')) return null;
-    return signalState(this.plans.get(ci.node) ?? [], ci.phase, this.time);
+    return signalState(this.plans.get(ci.node) ?? [], ci.phase, this.time - (this.offsets.get(ci.node) ?? 0));
   }
 
   isOccupied(path: number): boolean {

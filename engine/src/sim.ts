@@ -16,7 +16,7 @@
 import { SIM_DT, type CompletedTrip, type MetricsCounts } from '@shared/messages.js';
 import type { CompiledPoint, PointAccess } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
-import { Intersections } from './control.js';
+import { Intersections, type SignalOffsets } from './control.js';
 import { Demand, freeSpaces, type ParkingState, type TripPlan } from './demand.js';
 import { MetricsTracker } from './metrics.js';
 import { idmAccel } from './idm.js';
@@ -31,6 +31,8 @@ import { VEHICLE_PARAMS } from './vehicles.js';
 // vehicle for several 60 s cycles without any deadlock (the drain tests prove the
 // network always empties), so 120 s removed legitimately queued vehicles.
 export const GRIDLOCK_SEC = 300;
+/** Signal coordination used unless a Sim is told otherwise (chosen by S10 measurement). */
+export const DEFAULT_SIGNAL_OFFSETS: SignalOffsets = 'none';
 /** Below this speed a vehicle counts as stopped (m/s). */
 export const STOPPED_SPEED = 0.1;
 /** Seconds of expected wait per vehicle already queued, when choosing an origin lane. */
@@ -71,6 +73,8 @@ export interface SimCounts extends MetricsCounts {
 export interface SimOptions {
   /** Override the gridlock removal limit (s). */
   gridlockSec?: number;
+  /** How signal cycles are offset from each other. Default: DEFAULT_SIGNAL_OFFSETS. */
+  signalOffsets?: SignalOffsets;
 }
 
 export class Sim {
@@ -97,6 +101,8 @@ export class Sim {
   private readonly queueByKey = new Map<string, EntryQueue>();
   private readonly trips = new Map<number, TripState>();
   private completed: CompletedTrip[] = [];
+  /** Sum of (trip time − free-flow time) over every completed trip (s). */
+  private completedDelay = 0;
   private nextId = 0;
   private stepCount = 0;
   private readonly counters = { requested: 0, entered: 0, finished: 0, skipped: 0, parkingFailed: 0, gridlockRemovals: 0 };
@@ -110,7 +116,7 @@ export class Sim {
     this.occ = new Occupancy(net.count);
     this.travel = new TravelTimes(net);
     this.router = new Router(net, this.travel);
-    this.control = new Intersections(net);
+    this.control = new Intersections(net, options.signalOffsets ?? DEFAULT_SIGNAL_OFFSETS);
     this.metrics = new MetricsTracker(net);
     this.exits = new Uint32Array(net.count);
 
@@ -185,7 +191,6 @@ export class Sim {
       if (!plan) { this.counters.skipped++; continue; }
       if (plan.parkingFailed) this.counters.parkingFailed++;
       if (plan.origin.type === 'parking') this.parking.get(plan.origin.id)!.parked--;
-      if (plan.destination.type === 'parking') this.parking.get(plan.destination.id)!.reserved++;
       this.queueFor(plan.access).waiting.push({ plan, requestedAt: this.time });
     }
   }
@@ -194,6 +199,11 @@ export class Sim {
   private tryEnter(q: EntryQueue): void {
     const head = q.waiting[0];
     if (!head) return;
+    // Its garage may have filled while it waited: re-plan before checking the gap.
+    if (head.plan.destination.type === 'parking' && freeSpaces(this.parking.get(head.plan.destination.id)!) <= 0) {
+      head.plan = this.demand.redirect(head.plan);
+      if (head.plan.parkingFailed) this.counters.parkingFailed++;
+    }
     const params = VEHICLE_PARAMS[head.plan.vehicle];
     const limit = this.net.speedLimit[q.path]!;
     const midLane = q.s > 0;
@@ -227,6 +237,7 @@ export class Sim {
       stoppedRun: 0,
     });
     this.counters.entered++;
+    if (head.plan.destination.type === 'parking') this.parking.get(head.plan.destination.id)!.reserved++;
     this.metrics.entered(car, this.time);
     this.occ.rebuild(this.cars);
   }
@@ -260,6 +271,7 @@ export class Sim {
       g.reserved = Math.max(0, g.reserved - 1);
       g.parked = Math.min(g.capacity, g.parked + 1);
     }
+    this.completedDelay += Math.max(0, this.time - t.requestedAt - t.freeFlow);
     this.completed.push({
       tripTimeSec: this.time - t.requestedAt,
       freeFlowTimeSec: t.freeFlow,
@@ -311,6 +323,19 @@ export class Sim {
       }
     }
     this.cars.length = w;
+  }
+
+  /**
+   * Total vehicle delay so far (s): completed trips' delay, plus for vehicles still
+   * on the map the time since their request minus the free-flow time they could
+   * have covered, plus the full wait of vehicles still queued to enter. Counting
+   * unfinished vehicles keeps a layout from looking good by leaving traffic stuck.
+   */
+  totalDelaySec(): number {
+    let d = this.completedDelay;
+    for (const t of this.trips.values()) d += Math.max(0, this.time - t.requestedAt - Math.min(t.freeFlow, this.time - t.enteredAt));
+    for (const q of this.queues) for (const w of q.waiting) d += this.time - w.requestedAt;
+    return d;
   }
 
   /** Number of steps taken since load. */
