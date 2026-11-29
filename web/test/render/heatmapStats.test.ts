@@ -11,14 +11,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { EngineHost } from '@engine/host.js';
-import { readPathStats, STATS_STRIDE, type EngineToUI, type StatsMessage, type UIToEngine } from '@shared/messages.js';
+import { readPathStats, STATS_STRIDE, type StatsMessage } from '@shared/messages.js';
 import { isLanePath, type CompiledNetwork } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
 
 import { speedRatioColor } from '@web/render/heatmap.js';
 import { EngineClient } from '@web/sim/engineClient.js';
-import type { EngineTransport } from '@web/sim/transport.js';
+
+import { FakeHostTransport } from '../support/fakeHostTransport.js';
 
 const dataDir = resolve(import.meta.dirname, '../../../data');
 function readJson<T>(relPath: string): T {
@@ -26,55 +26,6 @@ function readJson<T>(relPath: string): T {
 }
 const grid = (): CompiledNetwork => readJson<CompiledNetwork>('compiled/test-grid.compiled.json');
 const morning = (): Preset => readJson<Preset>('presets/morning.json');
-
-/** Same trick as `web/test/sim/engineClient.test.ts`'s `FakeHostTransport`. */
-class FakeHostTransport implements EngineTransport {
-  private readonly host: EngineHost;
-  private handler: ((message: EngineToUI) => void) | null = null;
-  private time = 0;
-  private timers: { at: number; fn: () => void; id: number }[] = [];
-  private nextTimerId = 1;
-
-  constructor() {
-    this.host = new EngineHost({
-      post: (message) => this.handler?.(message),
-      now: () => this.time,
-      schedule: (fn, ms) => {
-        const id = this.nextTimerId++;
-        this.timers.push({ at: this.time + ms, fn, id });
-        return id;
-      },
-      cancel: (handle) => {
-        this.timers = this.timers.filter((t) => t.id !== handle);
-      },
-    });
-  }
-
-  post(message: UIToEngine): void {
-    this.host.handle(message);
-  }
-
-  onMessage(handler: (message: EngineToUI) => void): void {
-    this.handler = handler;
-  }
-
-  terminate(): void {
-    // no-op
-  }
-
-  advance(ms: number): void {
-    const end = this.time + ms;
-    for (;;) {
-      this.timers.sort((a, b) => a.at - b.at || a.id - b.id);
-      const t = this.timers[0];
-      if (!t || t.at > end) break;
-      this.timers.shift();
-      this.time = Math.max(this.time, t.at);
-      t.fn();
-    }
-    this.time = end;
-  }
-}
 
 describe('heatmap fed by a real run (morning preset, test grid)', () => {
   it('collects several well-formed stats messages and maps every one through the heatmap without throwing or producing NaN', async () => {

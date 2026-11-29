@@ -8,13 +8,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { EngineHost } from '@engine/host.js';
-import type { EngineToUI, UIToEngine } from '@shared/messages.js';
 import type { CompiledNetwork } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
 
 import { EngineClient, warmupTargetSec, type TickFrame } from '@web/sim/engineClient.js';
-import type { EngineTransport } from '@web/sim/transport.js';
+
+import { FakeHostTransport } from '../support/fakeHostTransport.js';
 
 const dataDir = resolve(import.meta.dirname, '../../../data');
 function readJson<T>(relPath: string): T {
@@ -22,61 +21,6 @@ function readJson<T>(relPath: string): T {
 }
 const grid = (): CompiledNetwork => readJson<CompiledNetwork>('compiled/test-grid.compiled.json');
 const morning = (): Preset => readJson<Preset>('presets/morning.json');
-
-/**
- * Wraps a real `EngineHost` as an `EngineTransport`, with a fake clock the
- * test advances by hand — same trick as `engine/test/host.test.ts`'s
- * `FakeIO`, just behind the transport interface `EngineClient` actually uses.
- */
-class FakeHostTransport implements EngineTransport {
-  private readonly host: EngineHost;
-  private handler: ((message: EngineToUI) => void) | null = null;
-  private time = 0;
-  private timers: { at: number; fn: () => void; id: number }[] = [];
-  private nextTimerId = 1;
-  terminated = false;
-
-  constructor() {
-    this.host = new EngineHost({
-      post: (message) => this.handler?.(message),
-      now: () => this.time,
-      schedule: (fn, ms) => {
-        const id = this.nextTimerId++;
-        this.timers.push({ at: this.time + ms, fn, id });
-        return id;
-      },
-      cancel: (handle) => {
-        this.timers = this.timers.filter((t) => t.id !== handle);
-      },
-    });
-  }
-
-  post(message: UIToEngine): void {
-    this.host.handle(message);
-  }
-
-  onMessage(handler: (message: EngineToUI) => void): void {
-    this.handler = handler;
-  }
-
-  terminate(): void {
-    this.terminated = true;
-  }
-
-  /** Advances the fake clock, firing due timers in order (mirrors `FakeIO.advance`). */
-  advance(ms: number): void {
-    const end = this.time + ms;
-    for (;;) {
-      this.timers.sort((a, b) => a.at - b.at || a.id - b.id);
-      const t = this.timers[0];
-      if (!t || t.at > end) break;
-      this.timers.shift();
-      this.time = Math.max(this.time, t.at);
-      t.fn();
-    }
-    this.time = end;
-  }
-}
 
 function setup(options: { warmupMode?: 'skip' | 'playback'; onError?: (m: string) => void } = {}) {
   const transport = new FakeHostTransport();
