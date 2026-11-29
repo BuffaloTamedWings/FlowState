@@ -51,6 +51,7 @@
  */
 
 import { BufferGeometry, Float32BufferAttribute, GridHelper, Group, Mesh, MeshLambertMaterial } from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import type { Bounds, Point2, Polyline } from '@shared/common.js';
 import type { Edge, Freeway, Scenario } from '@shared/scenario.js';
@@ -301,8 +302,22 @@ function toGeometry(flatTriangles: number[]): BufferGeometry {
   }
   const geom = new BufferGeometry();
   geom.setAttribute('position', new Float32BufferAttribute(out, 3));
-  geom.computeVertexNormals();
-  return geom;
+
+  // Weld coincident vertices into an indexed geometry *before* computing
+  // normals. On a non-indexed mesh every triangle owns its three vertices, so
+  // `computeVertexNormals` can only give all three the face normal -- flat
+  // shading, which on a heightfield reads as big visible triangles down the
+  // trench slope (Dev's screenshots, 2026-11-28). Welding lets each shared
+  // vertex average the normals of the faces around it, so the slope shades
+  // smoothly.
+  //
+  // The ground surface and the trench cut are built as two separate
+  // geometries, so this never welds across them: the crease where they meet
+  // stays hard, which is what it should be.
+  const merged = mergeVertices(geom);
+  geom.dispose();
+  merged.computeVertexNormals();
+  return merged;
 }
 
 /**
