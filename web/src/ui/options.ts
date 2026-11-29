@@ -15,7 +15,6 @@ export interface OfferedOption {
   reason?: string;
 }
 
-const ROUNDABOUT_REASON = "Roundabouts aren't implemented yet";
 const LOCKED_REASON = 'Locked';
 /** Kinds the compile step cannot be trusted with yet. Not present in the test grid, but offered-and-disabled rather than silently dropped if a future scenario includes one. */
 const UNSUPPORTED_EDGE_KINDS = new Set(['carFree']);
@@ -38,9 +37,6 @@ export function nodeOptionsFor(node: Node): OfferedOption[] {
     const base = { id: option.id, label: option.label };
     if (node.locked) {
       return { ...base, available: false, reason: LOCKED_REASON };
-    }
-    if (option.control === 'roundabout') {
-      return { ...base, available: false, reason: ROUNDABOUT_REASON };
     }
     return { ...base, available: true };
   });

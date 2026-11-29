@@ -33,12 +33,12 @@ export function compileScenario(scenario: Scenario): CompiledNetwork {
   const { lanes, incomingByNode, outgoingByNode } = buildLanePaths(scenario);
   const lanesById = new Map(lanes.map((l) => [l.id, l]));
 
-  const { connectors, branchIds } = buildConnectors(scenario, incomingByNode, outgoingByNode);
+  const { connectors, branchIds, roundaboutNodeIds } = buildConnectors(scenario, incomingByNode, outgoingByNode);
 
   const connectorsByNode = groupConnectorsByNode(connectors);
-  assignConflicts(connectorsByNode);
+  assignConflicts(connectorsByNode, roundaboutNodeIds);
 
-  const compiledNodes = buildNodes(scenario, connectorsByNode, lanesById, branchIds);
+  const compiledNodes = buildNodes(scenario, connectorsByNode, lanesById, branchIds, roundaboutNodeIds);
 
   const allPaths: CompiledPath[] = [...lanes, ...connectors];
   for (let i = 0; i < allPaths.length; i++) {

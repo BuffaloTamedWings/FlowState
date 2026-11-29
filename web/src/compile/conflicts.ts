@@ -47,9 +47,19 @@ export function connectorsCross(a: Polyline, b: Polyline): boolean {
  * queued behind each other); same `to` lane is a `merge`; otherwise a `cross`
  * if the curves intersect. Appends to both connectors' `conflicts` in that
  * order. Mutates the connectors in `connectorsByNode`.
+ *
+ * `roundaboutNodeIds` nodes are skipped entirely (PRD §7.4 rule 10: "the
+ * generic rule 7 conflict scan is not run at a roundabout node"). A ring
+ * section's connectors are concentric with, or tangent to, each other --
+ * they all curve the same way around the same center -- so this scan's
+ * curve-crossing test says nothing useful about them, and a one-lane ring
+ * has nothing to cross anyway: an entry joins (merges into) the section
+ * already ending there, it never crosses it. `roundabout.ts` builds those
+ * merge conflicts itself, directly from the ring geometry.
  */
-export function assignConflicts(connectorsByNode: Map<string, ConnectorPath[]>): void {
-  for (const cs of connectorsByNode.values()) {
+export function assignConflicts(connectorsByNode: Map<string, ConnectorPath[]>, roundaboutNodeIds: Set<string>): void {
+  for (const [nodeId, cs] of connectorsByNode) {
+    if (roundaboutNodeIds.has(nodeId)) continue;
     for (let i = 0; i < cs.length; i++) {
       const a = cs[i];
       if (!a) continue;

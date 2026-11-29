@@ -5,6 +5,7 @@
  */
 
 import type { Node, Scenario, Turn } from '@shared/scenario.js';
+import { selectedNodeOption } from '@shared/scenario.js';
 import type { ConnectorPath, ConnectorTurn, LanePath } from '@shared/network.js';
 import { TURN_SPEED_LIMIT } from '@shared/network.js';
 
@@ -12,6 +13,7 @@ import { connectorCurve } from '@web/geometry/connector.js';
 import { headingAtEnd, headingAtStart, polylineLength, round2 } from '@web/geometry/polyline.js';
 
 import { assignTurns, groupApproaches, turnOf } from './movements.js';
+import { buildRoundabout } from './roundabout.js';
 
 export interface ConnectorBuildResult {
   connectors: ConnectorPath[];
@@ -20,6 +22,8 @@ export interface ConnectorBuildResult {
    * reference's transient `isBranch` field, kept out of the output type).
    */
   branchIds: Set<string>;
+  /** Node ids whose selected option is `roundabout` (PRD §7.4 rule 10). */
+  roundaboutNodeIds: Set<string>;
 }
 
 /** Builds one connector and wires it into `from`'s `next`. Reference: `make_conn`. */
@@ -84,22 +88,36 @@ export function buildConnectors(
 ): ConnectorBuildResult {
   const connectors: ConnectorPath[] = [];
   const branchIds = new Set<string>();
+  const roundaboutNodeIds = new Set<string>();
 
   for (const node of scenario.nodes) {
     if (node.kind === 'boundary' || node.kind === 'rampEnd') continue;
 
-    const ins = groupApproaches(incomingByNode.get(node.id) ?? []);
-    const outs = groupApproaches(outgoingByNode.get(node.id) ?? []);
-
     if (node.kind === 'merge' || node.kind === 'diverge') {
+      const ins = groupApproaches(incomingByNode.get(node.id) ?? []);
+      const outs = groupApproaches(outgoingByNode.get(node.id) ?? []);
       buildMergeDiverge(node, ins, outs, connectors, branchIds);
       continue;
     }
 
+    if (selectedNodeOption(node).control === 'roundabout') {
+      roundaboutNodeIds.add(node.id);
+      buildRoundabout(
+        node,
+        selectedNodeOption(node).params.radius,
+        incomingByNode.get(node.id) ?? [],
+        outgoingByNode.get(node.id) ?? [],
+        connectors,
+      );
+      continue;
+    }
+
+    const ins = groupApproaches(incomingByNode.get(node.id) ?? []);
+    const outs = groupApproaches(outgoingByNode.get(node.id) ?? []);
     buildIntersection(node, ins, outs, connectors, branchIds);
   }
 
-  return { connectors, branchIds };
+  return { connectors, branchIds, roundaboutNodeIds };
 }
 
 function buildMergeDiverge(

@@ -150,13 +150,16 @@ describe('compiling a non-default option', () => {
   });
 
   describe('roundabout (rule 10)', () => {
-    it('throws a clear not-implemented error rather than emitting a wrong network', () => {
-      // Deferred to step 11: the ring needs its own connector geometry, and
-      // PRD §7.4 rule 10 does not yet define what `from`/`to`/`turn` hold for
-      // a ring section. Failing loudly is the contract until then — the
-      // options panel must not offer a roundabout before that lands.
-      expect(() => compileScenario(withSelection('n01', 'roundabout'))).toThrow(/roundabout/i);
-      expect(() => compileScenario(withSelection('n01', 'roundabout'))).toThrow(/not implemented/i);
+    it('compiles a real ring rather than throwing', () => {
+      // Rule 10 is implemented; the detailed shape (station/section/entry/
+      // exit counts, ring closure, next-wiring, fields, geometry, engine
+      // agreement) is covered by web/test/compile/roundabout.test.ts.
+      const net = compileScenario(withSelection('n01', 'roundabout'));
+      const node = net.nodes.find((n) => n.id === 'n01');
+      expect(node?.control).toBe('roundabout');
+      expect(node?.phases).toBeNull();
+      const problems = validateNetwork(net).filter((p) => p.severity === 'error');
+      expect(problems).toEqual([]);
     });
   });
 });
