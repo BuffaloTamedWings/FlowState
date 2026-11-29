@@ -215,7 +215,7 @@ export interface Theme {
  */
 export const theme: Theme = {
   roads: {
-    carColor: 0x3b424a,
+    carColor: 0x454d57,
     bikeColor: 0x2f6b4f,
     transitColor: 0x7a3b3b,
     nodeFillColor: 0x343a41,
@@ -233,17 +233,22 @@ export const theme: Theme = {
     brakeColor: 0xd04040,
     height: 1.5,
 
-    headlightRadius: 2.2,
-    headlightStretch: 2.6,
-    headlightForwardOffset: 2.4,
+    // Sized against the vehicle, which is ~4.5 m long and ~1.8 m wide. The
+    // disc is a unit circle scaled by `radius` laterally and `radius *
+    // stretch` along the car's forward axis, so radius 2.2 / stretch 2.6 was a
+    // 4.4 x 11.4 m ellipse -- two and a half car lengths, per lamp. On screen
+    // that read as a white oval with a car buried in it rather than as a lamp.
+    headlightRadius: 0.75,
+    headlightStretch: 2.4,
+    headlightForwardOffset: 2.2,
     headlightColor: 0xfff0c0,
-    headlightOpacity: 0.55,
+    headlightOpacity: 0.35,
 
-    taillightRadius: 1.1,
-    taillightStretch: 1.2,
-    taillightBackwardOffset: 1.0,
+    taillightRadius: 0.4,
+    taillightStretch: 1.1,
+    taillightBackwardOffset: 2.1,
     taillightColor: 0xff2a14,
-    taillightOpacity: 0.4,
+    taillightOpacity: 0.5,
 
     lampSideOffset: 0.6,
     lampHeight: 0.12,
@@ -259,7 +264,7 @@ export const theme: Theme = {
 
     parkColor: 0x2c4c33,
     freewayColor: 0x30363d,
-    groundColor: 0x2a3138,
+    groundColor: 0x20262c,
     trenchBankColor: 0x242a30,
 
     trenchFloorMargin: 8,
@@ -269,7 +274,9 @@ export const theme: Theme = {
     rampFloorMargin: 2,
     groundGridStep: 5,
 
-    gridVisible: true,
+    // Off by default: it is a development reference, and on screen it reads as
+    // a grid printed across the city. The knob stays, for lining things up.
+    gridVisible: false,
     gridMajorColor: 0x3c454e,
     gridMinorColor: 0x333b42,
   },
