@@ -99,6 +99,10 @@ export class MetricsTracker {
           this.crossing.set(car.id, { node: conn.node, start: a.t, freeFlow });
         }
         this.approach.delete(car.id);
+      } else if (net.isLane[from] === 0 && net.isLane[to] === 0) {
+        // Connector → connector (around a roundabout ring): still crossing the same node.
+        const c = this.crossing.get(car.id);
+        if (c) c.freeFlow += net.length[to]! / net.speedLimit[to]!;
       } else if (net.isLane[from] === 0 && net.isLane[to] === 1) {
         // Connector → lane: through the node. Record its delay, start the next approach.
         const c = this.crossing.get(car.id);

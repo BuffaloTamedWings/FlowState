@@ -4,8 +4,9 @@ Running notes on how the traffic engine works, the decisions behind it, and what
 Kept up to date per milestone, so a new session (or Sashank) can pick up without re-reading the code.
 Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
-**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid** on `backend` (not yet merged).
-Next: re-run S10 on downtown once it's imported (Sun 11/29); S6 roundabouts once the ring-connector format is settled.
+**Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid**, merged to `main` (PR #12).
+**S6 engine side ✅** on `backend` (ring format sent to Dev 11/28; waiting on his OK and compile rule 10).
+Next: re-run S10 on downtown once it's imported (Sun 11/29); run real roundabouts on the test grid once compile rule 10 lands.
 
 ---
 
@@ -42,7 +43,7 @@ seed ─────────────────────────
 | `src/vehicles.ts` | S3 | Per-vehicle IDM behavior; lengths from `shared/vehicles.ts`. Default all cars. |
 | `src/routing.ts` | S4 | Cost-to-go tables, routes, travel times, re-route rule, free-flow time. |
 | `src/demand.ts` | S3 | Arrivals, trip / origin / destination choice, parking weights. |
-| `src/control.ts` | S5 | Intersection control: signal plans, vehicle bodies, the gate (signals, stops, yields, merges, don't block the box). |
+| `src/control.ts` | S5 | Intersection control: signal plans, vehicle bodies, the gate (signals, stops, yields, merges, don't block the box; roundabout entries, S6). |
 | `src/sim.ts` | S3 | `Sim` class tying it all together. |
 | `src/stats.ts` | S7 | Per-path stats for the heatmap (speed ratio, occupancy, queue length, flow). |
 | `src/metrics.ts` | S8 | Control delay per node, max queue per path, HCM level-of-service helper. |
@@ -50,7 +51,7 @@ seed ─────────────────────────
 | `src/worker.ts` | S7 | Web Worker entry: wires `self` to `EngineHost`. This is what the front end loads. |
 | `src/index.ts` | | Public exports (`EngineHost`, `Sim`, `loadNetwork`, …) for headless use. |
 | `test/*.test.ts` | | Vitest suites (run by root `npm test`). |
-| `test/fixtures.ts` | | Tiny hand-built networks/presets for tests (incl. a yield T-junction). |
+| `test/fixtures.ts` | | Tiny hand-built networks/presets for tests (yield T-junction, 4-way roundabout, the same 4-way as an all-way stop). |
 | `test/wave.ts` | S1 | Prints the ring-road space-time diagram. |
 | `test/load.ts` | S2 | Loads a compiled file and prints counts, or the validation error. |
 | `test/tune.ts` | S10 | Tuning sweep: demand scale × signal offsets × seeds → busiest-node LOS, backlog, TTI, garage fill. |
@@ -117,7 +118,7 @@ seed ─────────────────────────
 - **Stop signs** (`stop: true`): a vehicle must be below 0.1 m/s within min gap + 1.5 m of the line before the gate opens, and the stop time is recorded.
   - All-way stop: first come, first served among conflicting approaches, but **only deferring to an earlier arrival that can actually go**. Deferring to one stuck behind a full lane deadlocked `n02` at night.
   - Yield minor approach: stop, then a 4 s gap.
-- **Merge:** ramp connectors yield with a 3 s gap. **None** (diverge): shared rules only. **Roundabout:** generic 4 s yield to ring sections in `yieldTo`; real ring handling is S6.
+- **Merge:** ramp connectors yield with a 3 s gap. **None** (diverge): shared rules only. **Roundabout:** see S6.
 - **Gridlock limit raised 120 → 300 s** (`GRIDLOCK_SEC`, overridable with `new Sim(..., { gridlockSec })`). With signals, an oversaturated approach legitimately holds a queued vehicle for several cycles (measured up to 355 s in morning, with no deadlock). *This deviates from PRD §8.5's 120 s; revisit after S10 brings demand within capacity.*
 - **Bugs found and fixed while building it:**
   1. Left-turners waiting forever on stopped oncoming cars (fixed by the free-to-go check and sneakers).
@@ -242,6 +243,38 @@ Plus: gridlock tests are back to **0 removals** for every tuned preset (3 seeds,
 3. `trap.ts --scenario <downtown scenario>` to find a real-street trap (longer corridors may make plain `widen` traps appear, and may make `progression` offsets worth it);
 4. update presets and the guard tests' expectations.
 
+## S6: roundabouts (engine side, 2026-11-28)
+**Format (PRD §7.4 rule 10, as proposed to Dev 11/28):** a one-lane ring, counterclockwise, cut into **ring sections** between consecutive points where traffic joins or leaves. Each is a connector `C/{node}/ring/{i}` with `from` = previous section, `to` = next section, `turn` through, no phase, no stop, no yields.
+- A section that ends where an exit leaves has `next` = `[next section, exit]`. This is the **only** exception to "a connector's `next` is exactly `[to]`". The loader (`isRingSection` in `network.ts`) allows it only when both `from` and `to` are connectors, `to` is in `next`, and everything in `next` is a connector of the same node.
+- **Entry:** approach lane → the section starting at its join point. `stop` false, `yieldTo` = the section ending at the join point (upstream), also a `merge` conflict with it. It merges; it doesn't cross anything.
+- **Exit:** section → departure lane. About 6.7 m/s everywhere on the ring; lengths from `params.radius`.
+- A 4-way has 8 sections (short exit → entry ones, long entry → next exit ones), 4 entries, 4 exits.
+
+**Why it needed so little:** the gate only runs on lane → connector, so entries yield (4 s gap, plus the upstream section must be empty) and ring traffic is never stopped by control. Routing already searches the plain `next` graph, so picking the 1st/2nd/3rd exit, or a U-turn, falls out of Dijkstra.
+
+**What changed:**
+- `network.ts`: the ring-section `next` exception above.
+- `control.ts` `hasRoom`: an entry leads into a short ring section (6 m in the fixture, under a semi's 18 m), so the room check keeps measuring along the ring (up to 8 sections) until there's room or it reaches a vehicle. Before this a semi could never enter.
+- `traffic.ts` `lookAhead`, only where a connector leads into a connector (so ordinary intersections are untouched; test-grid results identical):
+  - **merging leader:** a ring car and an entering car heading for the same section see each other; whoever is closer to the join goes first (ties by ID), the other follows.
+  - **diverging tail:** at an exit split, a car also treats a vehicle on the other branch whose tail still reaches back across the split as its leader. This fixed the only overlaps the probe found (a car taking the exit drove through the tail of one stopped just past the split).
+- `metrics.ts`: free-flow time for control delay now adds every connector crossed at the node (lane → entry → ring … → exit → lane), not just the first. Otherwise ring travel time counted as delay (5–8 s per car).
+- `test/trap.ts`: no longer filters roundabout options. Until compile rule 10 lands they show as "skip …" lines.
+
+**Not added:** an "only exit if there's room" rule. If a departure lane fills, a ring car waits on the ring and blocks it (a real roundabout failure). The fixture never hits it; check again on the test grid once real roundabouts compile.
+
+**Results (fixture, 30 min, 90/8/2 car/truck/semi mix):**
+
+| Demand (veh/min) | Roundabout delay | Same 4-way as all-way stop |
+|---|---|---|
+| 6 | 6 s (LOS A) | 28 s (LOS D) |
+| 15 | 15 s, no backlog | 376 s, 158 waiting |
+| 25 | 95 s, 44 waiting (past capacity, about 21 veh/min) | 459 s, 447 waiting |
+
+No gridlock, and everything drains once arrivals stop, even at 35/min. A lone car shows about 4 s of delay: the slow-down to ring speed, which counts as geometric delay.
+
+**Tests (`test/roundabout.test.ts`):** loader accepts the exception and still rejects it elsewhere; exits for a right turn, left turn and U-turn; at 6/15/25 per min: no overlaps, ring cars never held, entries only with a 4 s gap, no gridlock removals; drains at 35/min; semis fit; lone-car delay < 5 s; beats the all-way stop by more than 2× at light demand (LOS A/B on the stop table).
+
 ## Lanes (decision, 2026-11-23)
 - Each lane is its own path, so a vehicle's lane is just its path. **No mid-block lane changes** (PRD §1/§8.3).
 - Vehicles choose lanes **at intersections** via connectors (PRD §7.4 rule 4) and the routing cost, which includes congestion, so traffic spreads across lanes. This matters for the added-lane trap: a new lane only helps if vehicles use it.
@@ -289,8 +322,7 @@ Before S5 (no control) morning finished 1232 with a travel time index of 4.14. S
 ## Contract history the engine depends on
 - `flowstate-network` **v2** (PR #4): required `ConnectorPath.stop` (stop sign: all connectors at `allStop`, minor approaches at `yield`). Asked for by Sashank. Engine rejects v1.
 - `CompiledPoint.type` is the `PointType` union (PR #4).
-- Still open with Dev: what `from` / `to` / `turn` mean for **roundabout ring connectors** (PRD §7.4 rule 10). Blocks S6.
-- Still open: who owns **S6** (dropped from the new PRD §13 schedule).
+- **Roundabout ring format proposed (11/28, see S6).** Once he agrees, Dev updates `shared/network.ts` + PRD rule 10 and builds compile rule 10; engine side done.
 - Asked Dev for `data/compiled/hard-case.compiled.json` alongside the planned hard-case scenario (5-way, roundabout, yield, curves), since the engine only reads compiled files.
 
 ## Schedule (PRD §13 as of PR #6)
