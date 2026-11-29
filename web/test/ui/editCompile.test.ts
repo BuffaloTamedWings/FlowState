@@ -1,9 +1,11 @@
 /**
  * The real safety net for step 7: every edit the panel can offer must still
  * produce a network `compileScenario` accepts and `validateNetwork` reports
- * zero errors for. Also pins down that a selected roundabout still throws
- * (the guard in `options.ts` depends on this staying true) and that
- * reverting returns a byte-identical compile to the untouched scenario.
+ * zero errors for. Also pins down that selecting a roundabout on each of the
+ * test grid's roundabout-capable nodes compiles and validates clean (rule
+ * 10, `web/test/compile/roundabout.test.ts` covers its shape in detail) and
+ * that reverting returns a byte-identical compile to the untouched
+ * scenario.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,6 +15,8 @@ import type { Scenario } from '@shared/scenario.js';
 import { compileScenario } from '@web/compile/index.js';
 import { validateNetwork } from '@web/compile/validate.js';
 import { LayoutState } from '@web/ui/layoutState.js';
+
+import { loadNetwork } from '@engine/network.js';
 
 const dataDir = resolve(import.meta.dirname, '../../../data');
 const scenarioJson = readFileSync(resolve(dataDir, 'scenarios/test-grid.scenario.json'), 'utf8');
@@ -64,7 +68,7 @@ describe('editing + compile safety net (test grid)', () => {
   }
 
   for (const nodeId of ROUNDABOUT_NODE_IDS) {
-    it(`${nodeId}: selecting its roundabout option throws at compile time`, () => {
+    it(`${nodeId}: selecting its roundabout option compiles, validates clean, and loads into the engine`, () => {
       const state = new LayoutState(loadScenario());
       const node = state.scenario.nodes.find((n) => n.id === nodeId);
       expect(node).toBeDefined();
@@ -73,7 +77,10 @@ describe('editing + compile safety net (test grid)', () => {
       expect(roundabout).toBeDefined();
       if (!roundabout) return;
       state.selectNodeOption(nodeId, roundabout.id);
-      expect(() => compileScenario(state.scenario)).toThrow();
+      const network = compileScenario(state.scenario);
+      const problems = validateNetwork(network).filter((p) => p.severity === 'error');
+      expect(problems).toEqual([]);
+      expect(() => loadNetwork(network)).not.toThrow();
     });
   }
 

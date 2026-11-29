@@ -1,12 +1,13 @@
 /**
- * Rules 8-9 (PRD §7.4) plus `CompiledNode` assembly. Ported from
+ * Rules 8-10 (PRD §7.4) plus `CompiledNode` assembly. Ported from
  * `tools/reference/make_sample.py`'s node loop (lines ~598-661): control
  * resolution, all-way-stop, yield stop/yieldTo, signal phases and yields, and
  * merge yields.
  *
- * Rule 10 (the roundabout ring) is not implemented — the test grid never
- * selects a roundabout, so this throws rather than silently emitting a wrong
- * network if a scenario ever does.
+ * Rule 10 (the roundabout ring): `roundabout.ts` has already built every
+ * ring section/entry/exit connector with its `stop`/`yieldTo`/`conflicts`
+ * set, so this module just assembles the `CompiledNode` without touching
+ * them.
  */
 
 import { selectedNodeOption } from '@shared/scenario.js';
@@ -21,6 +22,7 @@ export function buildNodes(
   connectorsByNode: Map<string, ConnectorPath[]>,
   lanesById: Map<string, LanePath>,
   branchIds: Set<string>,
+  roundaboutNodeIds: Set<string>,
 ): CompiledNode[] {
   const nodesById = new Map(scenario.nodes.map((n) => [n.id, n]));
   const compiledNodes: CompiledNode[] = [];
@@ -33,13 +35,24 @@ export function buildNodes(
     if (node.kind === 'merge') control = 'merge';
     else if (node.kind === 'diverge') control = 'none';
 
-    if (control === 'roundabout') {
-      // TODO (step 11): implement rule 10, the roundabout ring (cars treat
-      // ring sections like any lane, yielding to traffic already circulating).
-      throw new Error(`node ${nid}: roundabout compile rule (rule 10) is not implemented yet (step 11)`);
-    }
-
     const csById = new Map(cs.map((c) => [c.id, c]));
+
+    if (roundaboutNodeIds.has(nid)) {
+      // Rule 10: `roundabout.ts` already set every ring section/entry/exit's
+      // `stop` (always false), `yieldTo` and `conflicts` from the ring
+      // geometry itself -- none of the allStop/yield/signal/merge handling
+      // below applies, and `inPaths` must list only the approach lanes (the
+      // generic `cs.map((c) => c.from)` below would wrongly include ring
+      // sections' `from`, which are other connectors, not lanes).
+      compiledNodes.push({
+        id: nid,
+        control,
+        phases: null,
+        inPaths: [...new Set(cs.filter((c) => lanesById.has(c.from)).map((c) => c.from))].sort(),
+        connectors: cs.map((c) => c.id),
+      });
+      continue;
+    }
 
     if (control === 'allStop') {
       for (const c of cs) c.stop = true;

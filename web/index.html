@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FlowState</title>
+    <!-- Inline so there is no /favicon.ico request to 404. The browser fires
+         that request on its own, outside the page's network stack, so the miss
+         showed up as an unexplained console error on every load and was noise
+         in front of real ones. -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23202a33'/%3E%3Crect x='14' y='3' width='4' height='26' rx='2' fill='%234a5a68'/%3E%3Crect x='15' y='6' width='2' height='5' fill='%23ffd24a'/%3E%3Crect x='15' y='14' width='2' height='5' fill='%23ffd24a'/%3E%3Crect x='15' y='22' width='2' height='5' fill='%23ffd24a'/%3E%3C/svg%3E" />
     <style>
       html,
       body {

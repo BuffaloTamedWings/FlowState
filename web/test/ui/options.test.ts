@@ -13,7 +13,7 @@ const scenario = JSON.parse(
 const ROUNDABOUT_NODE_IDS = ['n01', 'n02', 'n11', 'n22'];
 
 describe('nodeOptionsFor', () => {
-  it('marks every roundabout option on n01, n02, n11, n22 unavailable with a reason', () => {
+  it('marks every roundabout option on n01, n02, n11, n22 available, same as any other option (rule 10 is implemented)', () => {
     for (const nodeId of ROUNDABOUT_NODE_IDS) {
       const node = scenario.nodes.find((n) => n.id === nodeId);
       expect(node).toBeDefined();
@@ -26,8 +26,8 @@ describe('nodeOptionsFor', () => {
       for (const { i } of roundabout) {
         const offer = offered[i];
         expect(offer).toBeDefined();
-        expect(offer?.available).toBe(false);
-        expect(offer?.reason).toBeTruthy();
+        expect(offer?.available).toBe(true);
+        expect(offer?.reason).toBeUndefined();
       }
     }
   });

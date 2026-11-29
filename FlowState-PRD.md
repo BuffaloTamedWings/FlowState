@@ -340,7 +340,23 @@ Built by the front end from the scenario + the currently selected options, every
 7. **Conflicts:** Two connectors at the same node conflict if they end in the same lane (`merge`) or their curves intersect (`cross`), unless they start from the same lane.
 8. **Signal phases** (`signal`): two phases, `NS` and `EW`, by the incoming lane's heading. `signalProtectedLeft`: four phases (`NS-left`, `NS`, `EW-left`, `EW`), with lefts only in their left phase.
 9. **Yields and stops:** see §8.4. Set `stop` per the `ConnectorPath` table above. At a `yield` node, each minor-approach connector's `yieldTo` lists the conflicting connectors from the major approaches (the ones that don't stop).
-10. **Roundabouts:** replace the node with a ring of short one-lane ring connectors (counterclockwise), plus entry connectors (each approach → ring) and exit connectors (ring → each departure). Entries list the ring sections they join as `yieldTo`. Cars on the ring follow each other like on any lane.
+10. **Roundabouts** (agreed with the engine side 2026-11-28): replace the node with a **one-lane ring**, driven **counterclockwise** (right-hand traffic), cut into **ring sections** between consecutive points where traffic joins or leaves it. Cars on the ring follow each other exactly as they do on a lane; control never stops them.
+
+    **Ring stations.** The ring centerline is the circle of radius `params.radius` about the node. Each approach lane contributes one *entry station*, each departure lane one *exit station*, placed at the bearing from the node center to that lane's own trimmed endpoint (lane ends sit `radius + 6` m out by rule 1, so every station lies outside the ring and the entry/exit curves run inward/outward). Stations are sorted by bearing ascending from east, counterclockwise. **Ring section `i` runs from station `i` to station `i + 1`** (the last wraps to the first), so `i` counts counterclockwise from 0. Because a departure lane sits clockwise of its own arm's approach lane, an arm's exit station always precedes its entry station — which is why leaving by the arm you arrived on means going all the way around, as at a real roundabout.
+
+    | | `id` | `from` | `to` | `next` | `turn` | `phase` | `stop` | `yieldTo` | `conflicts` |
+    |---|---|---|---|---|---|---|---|---|---|
+    | **Ring section `i`** | `C/{node}/ring/{i}` | section `i-1` | section `i+1` | `[section i+1, ...exits at station i+1]` | `through` | `null` | `false` | `[]` | `[]` |
+    | **Entry** (station `i`) | `C/{node}/{lane}>ring/{i}` | approach lane | section `i` | `[to]` | `right` | `null` | `false` | `[section i-1]` | `merge` with section `i-1`, and `merge` with any other entry at station `i` |
+    | **Exit** (station `i`) | `C/{node}/ring/{i-1}>{lane}` | section `i-1` | departure lane | `[to]` | `right` | `null` | `false` | `[]` | `[]` |
+
+    A ring section's `next` is **the only place a connector branches** — see `ConnectorPath.next`. Both its `from` and `to` are connectors, which is exactly how the engine's loader recognizes one.
+
+    **An entry merges, it does not cross.** On a one-lane ring there is nothing to cross: the entering car and the car already circulating both feed the same ring section, so the entry gives way to the single section *ending* at its join point (the upstream one) and carries a `merge` conflict with it. Hence the generic rule 7 conflict scan is not run at a roundabout node — the ring builds its own conflicts.
+
+    **Speeds and lengths.** Ring sections, entries and exits all take `TURN_SPEED_LIMIT` (6.7 m/s ≈ 15 mph). A ring section's `length` is its arc length, `radius × Δbearing`; entries and exits are measured off their sampled curves like any other connector. All three carry real geometry so cars draw on the arc.
+
+    **The node.** `control: "roundabout"`, `phases: null`, `connectors` lists every ring section, entry and exit, `inPaths` the approach lanes. Turn `restrictions` are **not enforced** at a roundabout — the ring physically permits every movement, including a U-turn, and routing finds them by searching `next` as usual.
 
 ### 7.5 Preset file (`flowstate-preset`, v1)
 

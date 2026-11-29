@@ -120,12 +120,17 @@ describe('validateNetwork: reference integrity', () => {
     expectIsolated(validateNetwork(net), 'connector-next-invalid');
   });
 
-  it('flags connector-endpoint-not-lane when to names a connector', () => {
+  it('flags connector-endpoint-not-lane when to names a connector of a different node', () => {
+    // A connector endpoint may legitimately be another connector when both
+    // belong to the same node -- a roundabout's ring sections, entries and
+    // exits (PRD §7.4 rule 10, see web/test/compile/roundabout.test.ts). So
+    // this mutation must pick two connectors at *different* nodes to still
+    // exercise the "anywhere else" rejection.
     const net = clone(golden);
     const connectors = net.paths.filter(isConnectorPath);
     const a = connectors[0];
-    const b = connectors[1];
-    if (!a || !b) throw new Error('fixture missing connectors');
+    const b = connectors.find((c) => c.node !== a?.node);
+    if (!a || !b) throw new Error('fixture missing connectors at two distinct nodes');
     a.to = b.id;
     a.next = [b.id];
     expectIsolated(validateNetwork(net), 'connector-endpoint-not-lane');

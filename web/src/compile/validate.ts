@@ -31,7 +31,7 @@ const SPAWN_TYPES = new Set(['edgeSpawn', 'rampSpawn']);
 const SINK_TYPES = new Set(['edgeSink', 'rampSink', 'parking', 'lunchZone']);
 const SIGNAL_CONTROLS = new Set(['signal', 'signalProtectedLeft']);
 /** Controls where `ConnectorPath.stop` is pinned to a single value (rule 6). */
-const STOP_ALWAYS_FALSE = new Set(['signal', 'signalProtectedLeft', 'merge', 'none']);
+const STOP_ALWAYS_FALSE = new Set(['signal', 'signalProtectedLeft', 'merge', 'none', 'roundabout']);
 
 export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
   const problems: ValidationProblem[] = [];
@@ -88,9 +88,16 @@ export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
     if (isConnectorPath(path)) {
       const fromOk = resolvesToPath(path.from, 'dangling-connector-endpoint', `${path.id}: from ${path.from} does not resolve to a path`, { path: path.id });
       const toOk = resolvesToPath(path.to, 'dangling-connector-endpoint', `${path.id}: to ${path.to} does not resolve to a path`, { path: path.id });
+      // A connector endpoint may itself be a connector when it belongs to
+      // the same node (PRD §7.4 rule 10, mirroring engine/src/network.ts's
+      // `isRingSection`): a roundabout's ring sections run from/to each
+      // other, its entries' `to` is a ring section, and its exits' `from`
+      // is one. All three stay within the roundabout's own node, so that's
+      // the exemption -- a connector endpoint belonging to a different node
+      // is still rejected.
       if (fromOk) {
         const fromPath = pathById.get(path.from);
-        if (fromPath && !isLanePath(fromPath)) {
+        if (fromPath && !isLanePath(fromPath) && !(isConnectorPath(fromPath) && fromPath.node === path.node)) {
           report({
             severity: 'error',
             code: 'connector-endpoint-not-lane',
@@ -101,7 +108,7 @@ export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
       }
       if (toOk) {
         const toPath = pathById.get(path.to);
-        if (toPath && !isLanePath(toPath)) {
+        if (toPath && !isLanePath(toPath) && !(isConnectorPath(toPath) && toPath.node === path.node)) {
           report({
             severity: 'error',
             code: 'connector-endpoint-not-lane',
@@ -110,7 +117,37 @@ export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
           });
         }
       }
-      if (path.next.length !== 1 || path.next[0] !== path.to) {
+
+      // Rule 10: a ring section (both `from` and `to` are connectors) lists
+      // `[next ring section, ...exits leaving at its end point]`; every
+      // other connector -- including an entry or exit, whose `next` is
+      // ordinary -- keeps `next === [to]`. Mirrors
+      // `engine/src/network.ts`'s `isRingSection`/loader check exactly, so
+      // the two sides agree on what's valid.
+      const fromPath = fromOk ? pathById.get(path.from) : undefined;
+      const toPath = toOk ? pathById.get(path.to) : undefined;
+      const isRingSection = !!fromPath && !!toPath && isConnectorPath(fromPath) && isConnectorPath(toPath);
+      if (isRingSection) {
+        if (!path.next.includes(path.to)) {
+          report({
+            severity: 'error',
+            code: 'connector-next-invalid',
+            message: `${path.id}: ring section's next must include its to (${path.to}), got ${JSON.stringify(path.next)}`,
+            path: path.id,
+          });
+        }
+        for (const id of path.next) {
+          const q = pathById.get(id);
+          if (!q || !isConnectorPath(q) || q.node !== path.node) {
+            report({
+              severity: 'error',
+              code: 'connector-next-invalid',
+              message: `${path.id}: next lists ${id}, which isn't a connector of node ${path.node}`,
+              path: path.id,
+            });
+          }
+        }
+      } else if (path.next.length !== 1 || path.next[0] !== path.to) {
         report({
           severity: 'error',
           code: 'connector-next-invalid',
@@ -315,6 +352,13 @@ export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
           node: node.id,
         });
       }
+
+      // Skip a ring section here: its `from` is another connector, not a
+      // lane, and would pollute this map with a non-lane key (PRD §7.4
+      // rule 10). An entry's `from` is still a genuine approach lane, so it
+      // stays in the check.
+      const fromPath = pathById.get(conn.from);
+      if (fromPath && !isLanePath(fromPath)) continue;
 
       let seen = laneStopByLane.get(conn.from);
       if (!seen) {
