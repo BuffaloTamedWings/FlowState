@@ -47,8 +47,13 @@ describe('flattenToGroups', () => {
 
     expect(groups).toHaveLength(1);
     expect(groups[0]?.materialName).toBe('paintRed');
-    // Two unit boxes, 24 verts (indexed BoxGeometry) each.
-    expect(groups[0]?.geometry.attributes.position?.count).toBe(48);
+    // Two unit boxes at 36 verts each: `flattenToGroups` de-indexes every
+    // primitive before merging (a BoxGeometry is indexed, 24 unique verts
+    // expanded to 6 faces * 2 tris * 3 verts = 36). The de-index exists
+    // because glTF multi-primitive meshes share one vertex buffer across
+    // materials, so without it each group's `position` would still describe
+    // the whole model -- see `toPositionNormalOnly`.
+    expect(groups[0]?.geometry.attributes.position?.count).toBe(72);
   });
 
   it('bakes node transforms: a mesh under a translated/rotated parent lands at its world position', () => {

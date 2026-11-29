@@ -21,8 +21,14 @@ Why this kit, recorded so a future look pass doesn't undo it on purpose:
   when braking, instead of flushing the whole body red the way the box did.
 - **Wheels are separate nodes** on a shared mesh, already positioned, so they can
   be spun later without re-authoring anything.
-- Models are **+Z forward, +Y up**, which is already what `cars.ts` assumes —
-  they drop into the existing instance transform with no axis fixup.
+- Models are **-Z forward, +Y up** (the usual glTF/OpenGL "forward is -Z"
+  convention). `normalizeGroups` rotates them 180° about Y so the canonical
+  model space handed to `cars.ts` is +Z forward, matching the yaw formula
+  there. This was got wrong at first and the cars drove backwards in the
+  browser: a bounding box's long axis tells you which axis is the length, not
+  which end is the nose, so every size assertion passed regardless.
+  `web/test/render/vehicleAssets.test.ts` pins it against the real files by
+  checking each model's `lightFront` material sits ahead of its `lightBack`.
 
 `vehicles/` holds more models than the three `shared/vehicles.ts` types need
 (`suv`, `hatchbackSports`, `van`, `taxi`) so a car can be given a deterministic

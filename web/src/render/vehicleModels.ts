@@ -48,7 +48,19 @@ const UNNAMED_MATERIAL = '_unnamed';
  * what makes the merge possible at all, not just smaller.
  */
 function toPositionNormalOnly(geometry: BufferGeometry): BufferGeometry {
-  const clone = geometry.clone();
+  // De-index first. A glTF mesh with several primitives (one per material)
+  // shares ONE vertex buffer across all of them -- each primitive is just a
+  // different index buffer into the same positions. Kenney's car bodies are
+  // exactly that: eight materials, all indexing the same 952 vertices. Clone
+  // such a primitive as-is and its `position` attribute still describes the
+  // whole car, so every material group reports the whole car's bounding box
+  // even though it only draws its own triangles. That silently breaks
+  // anything that reasons about a group's extent (frustum culling, and the
+  // headlight-vs-taillight orientation check in the asset test), and carries
+  // 8x the vertices needed. `toNonIndexed` expands each primitive to just the
+  // vertices it actually references.
+  const source = geometry.index ? geometry.toNonIndexed() : geometry;
+  const clone = source === geometry ? geometry.clone() : source;
   for (const name of Object.keys(clone.attributes)) {
     if (name === 'position' || name === 'normal') continue;
     clone.deleteAttribute(name);
@@ -182,6 +194,18 @@ export function normalizeGroups(groups: MaterialGroup[], _opts?: NormalizeOption
   for (const group of groups) {
     const geometry = group.geometry;
     geometry.translate(-center.x, -bbox.min.y, -center.z);
+    // Turn the model to face +Z. Kenney's kit is authored **-Z forward** (the
+    // usual glTF/OpenGL "forward is -Z" convention): measured on every
+    // vendored model, the `lightFront` material sits at negative z and
+    // `lightBack` at positive z. The length axis alone does NOT tell you
+    // which end is the nose, which is how this was first got wrong -- cars
+    // drove backwards in the browser while every size assertion still passed,
+    // because a box is symmetric and the bounding box is identical either
+    // way. `vehicleModels` therefore owns the fix, so the canonical model
+    // space it hands to `cars.ts` really is +Z forward and `cars.ts`'s yaw
+    // formula (correct for the x=east/y=north convention) needs no fudge.
+    // `assets.test.ts` pins this against the real GLBs.
+    geometry.applyMatrix4(new Matrix4().makeRotationY(Math.PI));
     scaleNonUniform(geometry, lateralScale, lateralScale, forwardScale);
   }
 }
