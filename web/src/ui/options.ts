@@ -16,6 +16,8 @@ export interface OfferedOption {
 }
 
 const LOCKED_REASON = 'Locked';
+/** Shown when `signalProtectedLeft` is offered at a node with no left turn to protect (see `leftTurns.ts`). */
+const NO_LEFTS_REASON = 'No left turns here';
 /** Kinds the compile step cannot be trusted with yet. Not present in the test grid, but offered-and-disabled rather than silently dropped if a future scenario includes one. */
 const UNSUPPORTED_EDGE_KINDS = new Set(['carFree']);
 
@@ -32,11 +34,21 @@ export function edgeOptionsFor(edge: Edge): OfferedOption[] {
   });
 }
 
-export function nodeOptionsFor(node: Node): OfferedOption[] {
+/**
+ * `leftTurnNodeIds` comes from `nodesWithLeftTurns` (`web/src/ui/leftTurns.ts`).
+ * Omit it to skip the protected-left check -- callers that have no compiled
+ * network yet still get the locked/available answer.
+ */
+export function nodeOptionsFor(node: Node, leftTurnNodeIds?: ReadonlySet<string>): OfferedOption[] {
   return node.options.map((option) => {
     const base = { id: option.id, label: option.label };
     if (node.locked) {
       return { ...base, available: false, reason: LOCKED_REASON };
+    }
+    // A protected left with no left to protect compiles to the same phases as
+    // a plain signal, so selecting it could not change the run.
+    if (option.control === 'signalProtectedLeft' && leftTurnNodeIds && !leftTurnNodeIds.has(node.id)) {
+      return { ...base, available: false, reason: NO_LEFTS_REASON };
     }
     return { ...base, available: true };
   });

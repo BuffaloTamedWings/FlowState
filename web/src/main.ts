@@ -32,6 +32,7 @@ import { createTransport, EngineClient, type TickFrame } from '@web/sim/index.js
 
 import { LayoutState } from './ui/layoutState.js';
 import { edgeOptionsFor, nodeOptionsFor } from './ui/options.js';
+import { nodesWithLeftTurns } from './ui/leftTurns.js';
 import { decideRunAction } from './ui/runController.js';
 import { findSubgroup, setGroupHighlighted } from './ui/highlight.js';
 import { isClick, pick, toNdc, type PointerPos } from './ui/picking.js';
@@ -84,6 +85,13 @@ let networkView: NetworkView | null = null;
 let client: EngineClient | null = null;
 let carsView: CarsView | null = null;
 let layoutState: LayoutState | null = null;
+/**
+ * Nodes with a left-turn movement, so the panel can grey out
+ * `signalProtectedLeft` where there is no left to protect. Depends only on the
+ * road geometry, not on the selected control, so it is computed once per
+ * scenario rather than on every panel render.
+ */
+let leftTurnNodeIds: ReadonlySet<string> = new Set();
 let currentPreset: Preset | null = null;
 let lastRunHash: string | null = null;
 let lastRunPresetId: string | null = null;
@@ -216,7 +224,7 @@ function renderPanel(): void {
       const node = findNode(selection.id);
       if (node) {
         selectionInfo = { kind: 'node', id: node.id, name: node.name };
-        options = nodeOptionsFor(node).map((o) => ({ ...o, selected: o.id === node.selected }));
+        options = nodeOptionsFor(node, leftTurnNodeIds).map((o) => ({ ...o, selected: o.id === node.selected }));
       }
     }
   }
@@ -516,6 +524,7 @@ async function loadScenario(): Promise<void> {
   configureShadowCamera(lightingRig, scenario.meta.bounds);
   rebuildStaticScene(scenario);
   layoutState = new LayoutState(scenario);
+  leftTurnNodeIds = nodesWithLeftTurns(scenario);
   attribution = scenario.meta.attribution;
 
   try {
