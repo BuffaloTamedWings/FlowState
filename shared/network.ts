@@ -131,11 +131,26 @@ export interface LanePath extends PathBase {
  * rule 10), where cars follow each other as they would on any lane.
  */
 export interface ConnectorPath extends PathBase {
-  /** `C/{node}/{fromLane}>{toLane}`, with the lanes' `L/` prefixes dropped. */
+  /**
+   * `C/{node}/{from}>{to}`, where each side is written without its predictable
+   * prefix: a lane drops its `L/`, and a roundabout ring section of this same
+   * node drops its `C/{node}/`, leaving `ring/{i}`. So an ordinary turn is
+   * `C/n01/eB0/f/0>e1a/f/0`, a roundabout entry is `C/n01/eB0/f/0>ring/3`, and
+   * an exit is `C/n01/ring/3>e1a/f/0`.
+   *
+   * A ring section itself is just `C/{node}/ring/{i}` -- its `from`/`to` are
+   * the neighbouring sections, so spelling them out would be noise.
+   */
   id: string;
   kind: 'connector';
   node: string;
-  /** Lane path IDs this connector runs between. */
+  /**
+   * The path this connector leaves, and the path it leads to. Normally both
+   * are lanes. On a roundabout (PRD §7.4 rule 10) they may be connectors: a
+   * ring section runs from the previous ring section to the next one, an entry
+   * runs from an approach lane to a ring section, and an exit runs from a ring
+   * section to a departure lane.
+   */
   from: string;
   to: string;
   turn: ConnectorTurn;
@@ -163,7 +178,17 @@ export interface ConnectorPath extends PathBase {
   conflicts: Conflict[];
   /** Connectors this one must give way to (PRD §8.4). */
   yieldTo: string[];
-  /** Always exactly `[to]`. */
+  /**
+   * Exactly `[to]` for every connector except a **roundabout ring section**
+   * (PRD §7.4 rule 10) -- one whose `from` *and* `to` are both connectors.
+   * A ring section lists `[next ring section, ...exit connectors leaving at
+   * its end point]`, because a car circulating the ring chooses between
+   * carrying on around and peeling off at the arm it has reached.
+   *
+   * Everything in a ring section's `next` must be a connector of the same
+   * `node`, and `to` must be among them. This is the only place in the
+   * compiled network where a connector branches.
+   */
   next: string[];
 }
 
