@@ -155,6 +155,9 @@ describe('safety on the test grid (30 min per preset)', () => {
     ['afternoon', readPreset('afternoon')],
     ['night', readPreset('night')],
     ['morning + trucks', { ...readPreset('morning'), vehicleMix: MIX }],
+    // A semi turning off with its tail still on the lane used to be driven through
+    // by the car behind going another way (fixed in S6: tails across a split).
+    ['night + trucks', { ...readPreset('night'), vehicleMix: MIX }],
   ];
   for (const [label, p] of cases) {
     it(`${label}: no crossings, no overlaps, nobody runs a red or a stop sign`, () => {

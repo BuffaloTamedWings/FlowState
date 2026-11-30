@@ -220,6 +220,12 @@ export class Intersections {
   private readonly approach: Approach[][];
   /** Body length on connectors that feed each lane (m): space already claimed on it. */
   private readonly claimed: Float64Array;
+  /**
+   * Roundabouts: body length (+ min gap) of vehicles anywhere on a roundabout's
+   * connectors, by the lane they'll leave onto. An entry only goes if its exit
+   * lane has room after these.
+   */
+  private readonly exitClaimed: Float64Array;
   /** car id → { connector, time it stopped at the line } for `stop: true` approaches. */
   private stopped = new Map<number, { conn: number; at: number }>();
 
@@ -260,6 +266,7 @@ export class Intersections {
       };
     });
     this.bodies = new Int32Array(net.count);
+    this.exitClaimed = new Float64Array(net.count);
     this.claimed = new Float64Array(net.count);
     this.approach = Array.from({ length: net.count }, () => []);
   }
@@ -270,6 +277,7 @@ export class Intersections {
     this.occ = occ;
     this.bodies.fill(0);
     this.claimed.fill(0);
+    this.exitClaimed.fill(0);
     for (const a of this.approach) a.length = 0;
     const stopped = new Map<number, { conn: number; at: number }>();
 
@@ -278,6 +286,11 @@ export class Intersections {
         this.bodies[p]!++;
         const ci = this.info[p];
         if (ci) this.claimed[ci.to]! += lengthOf(car) + paramsOf(car).minGap;
+      }
+      const here = this.info[currentPath(car)];
+      if (here && here.control === 'roundabout') {
+        const out = this.departureLane(car, car.leg);
+        if (out >= 0) this.exitClaimed[out]! += lengthOf(car) + paramsOf(car).minGap;
       }
       // First connector ahead on the route (not the one the vehicle is on).
       let dist = this.net.length[currentPath(car)]! - car.s;
@@ -376,6 +389,14 @@ export class Intersections {
       }
     }
 
+    // Roundabout entry: don't enter unless your exit has room, or you'd wait on
+    // the ring for it and block everyone behind you going elsewhere.
+    if (ci.control === 'roundabout' && this.net.isLane[ci.from] === 1) {
+      const k = car.route[car.leg + 1] === conn ? car.leg + 1 : car.route.indexOf(conn);
+      const out = this.departureLane(car, k);
+      if (out >= 0 && !this.exitHasRoom(car, out)) return false;
+    }
+
     // Don't block the box.
     return this.hasRoom(car, ci);
   }
@@ -392,6 +413,22 @@ export class Intersections {
     if (!this.check(a.car, conn, a.dist, false)) return false;
     if (!this.occ || chooseAccel(a.car, this.net, this.occ) < FREE_TO_GO_ACCEL) return false;
     return Math.sqrt((2 * a.dist) / paramsOf(a.car).maxAccel) < gap;
+  }
+
+  /** The first lane on `car`'s route after route index `from`, or -1. */
+  private departureLane(car: Car, from: number): number {
+    for (let k = Math.max(from, 0); k < car.route.length; k++) if (this.net.isLane[car.route[k]!] === 1) return car.route[k]!;
+    return -1;
+  }
+
+  private exitHasRoom(car: Car, lane: number): boolean {
+    const occ = this.occ;
+    if (!occ) return true;
+    const out = occ.on(lane);
+    const rear = out[out.length - 1];
+    if (rear && rear.v > MOVING_AWAY_SPEED) return true;
+    const room = (rear ? rear.s - lengthOf(rear) : this.net.length[lane]!) - this.exitClaimed[lane]!;
+    return room >= lengthOf(car) + paramsOf(car).minGap;
   }
 
   private hasRoom(car: Car, ci: ConnInfo): boolean {

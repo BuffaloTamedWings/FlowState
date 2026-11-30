@@ -5,8 +5,8 @@ Kept up to date per milestone, so a new session (or Sashank) can pick up without
 Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
 **Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid**, merged to `main` (PR #12).
-**S6 engine side ✅** on `backend` (ring format sent to Dev 11/28; waiting on his OK and compile rule 10).
-Next: re-run S10 on downtown once it's imported (Sun 11/29); run real roundabouts on the test grid once compile rule 10 lands.
+**S6 ✅ end to end** (11/30): Dev's compile rule 10 merged; compiled roundabouts at n01/n02/n11/n22 tested in the engine (see S6).
+Next: re-run S10 on downtown once it's imported.
 
 ---
 
@@ -261,7 +261,22 @@ Plus: gridlock tests are back to **0 removals** for every tuned preset (3 seeds,
 - `metrics.ts`: free-flow time for control delay now adds every connector crossed at the node (lane → entry → ring … → exit → lane), not just the first. Otherwise ring travel time counted as delay (5–8 s per car).
 - `test/trap.ts`: no longer filters roundabout options. Until compile rule 10 lands they show as "skip …" lines.
 
-**Not added:** an "only exit if there's room" rule. If a departure lane fills, a ring car waits on the ring and blocks it (a real roundabout failure). The fixture never hits it; check again on the test grid once real roundabouts compile.
+**On the test grid (11/30, Dev's compile rule 10, all presets with the truck mix).** Running the real compiled roundabouts found four bugs, all fixed:
+1. **Exit backs up onto the ring** (n02, morning: 1st Ave toward the n01 bottleneck fills; ~40 min of ring-stopped time). Added the exit-room rule: an entry only goes if its departure lane has room after every vehicle already on that roundabout heading to the same lane (`exitClaimed` in `control.ts`). Ring stops → 0; the wait moves to the entries, where it belongs.
+2. **Semi tail across a short exit.** The diverging-tail check only looked one path down the other branch; a semi can have its front on the departure lane and its tail still on the ring. Now it follows the branch until it covers a full semi (25 m).
+3. **Same tail problem at ordinary lane ends (an S5 bug).** A semi turning at n21 with its tail still on the lane got driven through by the car behind going another way. Only shows at night with trucks, which no test ran. The tail check now runs at every split, not just on rings. Cost: 1–6% more total delay on the grid (the real cost of waiting behind turning semis). Added "night + trucks" to the S5 safety tests.
+4. **Semis never spawning** (n22, morning: 8 vehicles stuck forever with gridlock removal off). A lane-start spawn entered at the full limit (15.65 m/s) 78 m before a 6.7 m/s entry, which a semi can't brake for comfortably, so insertion was refused even on an empty map. `Sim.comfortableEntrySpeed`: spawns enter no faster than they can comfortably brake for what's ahead.
+
+Results after the fixes: no overlaps, ring traffic never held, every layout drains. One gridlock removal remains at n22 morning: a truck waiting > 300 s at the n02 all-way stop behind the n01 jam (not the roundabout; it drains when removal is off).
+
+| Roundabout at | Morning | Afternoon | Night |
+|---|---|---|---|
+| n01 1st & B | 12 s B | 8 s A | 6 s A |
+| n02 1st & A | 44 s E (exit into the n01 queue) | 6 s A | 8 s A |
+| n11 2nd & B | 5 s A | 8 s A | 24 s C |
+| n22 3rd & A | 6 s A | 6 s A | 8 s A |
+
+**Trap finder with roundabouts (morning, 6 seeds):** a roundabout at **n01 is the best edit on the map (−38% total delay, better every seed)**; n22 −8% every seed. After fix 3, the eF3 left-turn lane is +7% on average but better in one seed ("mixed"), so it's no longer a clean trap. The one capacity-adding edit worse in every seed is the **protected-left signal at n02 (+15%)**. `tuning.test.ts` now checks n02 protected-left (worse), e1b left-turn lane (better) and the n01 roundabout (better), seeds 1–3.
 
 **Results (fixture, 30 min, 90/8/2 car/truck/semi mix):**
 

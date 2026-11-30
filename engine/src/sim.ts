@@ -195,6 +195,20 @@ export class Sim {
     }
   }
 
+  /** Highest speed from which `car` can slow to every speed limit ahead within `decel` (with a 10% margin). */
+  private comfortableEntrySpeed(car: Car, decel: number): number {
+    const b = 0.9 * decel;
+    let v = Infinity;
+    let dist = this.net.length[car.route[0]!]! - car.s;
+    for (let leg = 1; leg < car.route.length && dist <= 150; leg++) {
+      const p = car.route[leg]!;
+      const limit = this.net.speedLimit[p]!;
+      v = Math.min(v, Math.sqrt(limit * limit + 2 * b * dist));
+      dist += this.net.length[p]!;
+    }
+    return v;
+  }
+
   /** Let the front vehicle of a queue onto the map if it fits safely. */
   private tryEnter(q: EntryQueue): void {
     const head = q.waiting[0];
@@ -216,6 +230,9 @@ export class Sim {
       if (gap < params.minGap) return;
       if (!midLane) probe.v = Math.min(limit, ahead.v);
     }
+    // Lane-start spawns: no faster than it can comfortably brake for slower paths
+    // just ahead (e.g. a short boundary lane into a 6.7 m/s roundabout entry).
+    if (!midLane) probe.v = Math.min(probe.v, this.comfortableEntrySpeed(probe, params.comfortDecel));
     if (chooseAccel(probe, this.net, this.occ, this.control.gate) < -params.comfortDecel) return;
 
     // Anyone behind must be able to brake comfortably for the newcomer.
