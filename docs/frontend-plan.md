@@ -262,20 +262,63 @@ it happens in the source, and in `tools/import/README.md`:
 the turn pins and dropping `noTurn` restrictions that would strand an edge
 (33→11). The remaining 11 are all one shape — an interior street that can be
 entered but not left, or whose only exit is a reversal — which is real OSM
-one-way tagging, not a converter bug, and is 8d's work via `overrides.json`.
-`web/test/compile/downtown.test.ts` holds that count as a **ratchet: lower it,
-never raise it.**
+one-way tagging, not a converter bug, and 8d fixed them via `overrides.json`
+— the count is zero now.
 
-### 8d. Overrides + validation — next
+### 8d. Overrides + validation — done
 
-- [ ] `tools/import/overrides.json`, applied **last** so re-running never
-      loses hand cleanup. Lunch zones live here (§11 step 10).
-- [ ] Fix the 11 remaining reachability errors through it; drop the ratchet in
-      `downtown.test.ts` as they go.
-- [ ] Validate before writing, in the converter (§11 step 13), so a broken
-      scenario never reaches `data/`.
+- [x] `tools/import/overrides.json` + `tools/import/overrides.py`, applied
+      **last** so re-running never loses hand cleanup. Supports one-way
+      direction, lane counts, speed limit, road class, name, locked, node
+      control, extra restrictions, deleted edges and added points — lunch
+      zones go in `addPoints` when we pick them (§11 step 10).
+- [x] All 11 reachability errors fixed through it. **The compile now reports
+      zero**, so the ratchet in `downtown.test.ts` became an equality.
+- [x] `tools/import/validate.py` (§11 step 13): a failing run writes
+      `<out>.invalid.json` and exits 1, so a scenario nothing can drive never
+      reaches `data/`.
 
-### 8e. Option catalog, render, hand over — after 8d
+`371 nodes, 557 edges, 1551 lanes, 3072 connectors, 0 errors.`
+
+**The nine overrides.** Five are two-way blocks inside one-way corridors —
+OSM maps the corridor one-way and one block two-way, so the extra direction
+has nothing feeding it (Ceremonial Dr around City Hall, Patterson, San
+Jacinto Pl, S Akard, Jackson). Three are crossovers between the two
+carriageways of a divided one-way pair (N Field twice, N Pearl). One is an
+orphaned `secondary_link` pair whose parent street is outside the pull.
+
+**The crossovers are the judgement call worth a second opinion.** A car using
+one arrives and leaves on near-opposite headings (159°, 175°, 179°), which
+`turnOf` calls a U-turn and the compile step builds no connector for — so the
+edge is a dead end however it is tagged. Deleting it models downtown as it can
+be driven *in this simulation*. The alternative is letting compile connect
+near-antiparallel **distinct** edges, which changes turn semantics for every
+scenario and is not a data fix.
+
+**Two things 8d turned up that were not on the list.**
+
+1. **26 one-way streets had an empty `forward` and their lanes in `backward`.**
+   Clipping and chain dissolving flip sections freely, and `build_lanes` used
+   its `rev` flag where it should have used the direction flags. Legal to
+   compile, but it reads as a street nobody can drive and it puts lane 0 on
+   the wrong side of the road for anything trusting the lane-order
+   convention. `orient_oneways` now turns every one-way to run `from` → `to`.
+2. **`validate.ts` has a blind spot, and it is in `shared/`'s way.** Both
+   reachability checks are gated on "the far node is in the compiled network",
+   which is how boundary and rampEnd nodes are excused — but a node with *no*
+   connectors is not in there either, so an interior junction nothing can
+   reach is silently passed. Downtown had one. The Python validator catches
+   it, and `downtown.test.ts` now asserts it on the scenario; fixing it
+   properly needs `kind` on `CompiledNode`, which is **Sashank's to agree to**.
+
+The Python check deliberately does *not* classify turns: `turnOf` measures its
+U-turn angle on the lane polyline (offset, and trimmed by the node setback),
+and on a tight loop the two measurements disagree by tens of degrees —
+repeating the test on the centerline raised five false alarms against
+movements that compile fine. So it is sound but incomplete, and the compile
+step stays the authority.
+
+### 8e. Option catalog, render, hand over — next
 
 - [ ] The §7.3 option catalog on every unlocked node and edge — the pass that
       makes downtown actually editable.

@@ -203,6 +203,17 @@ export function validateNetwork(network: CompiledNetwork): ValidationProblem[] {
 
   // ---------------------------------------------------------------------
   // 3/4. Dead-end and unreachable lanes
+  //
+  // Both are gated on "the lane's far node is in the compiled network",
+  // which is how boundary and rampEnd nodes — where traffic is *meant* to
+  // appear and vanish — are excused. It excuses one thing too many: a node
+  // that got no connectors at all is not in `network.nodes` either, so an
+  // interior junction nothing can reach (two one-way slip roads leaving a
+  // node nothing arrives at — downtown Dallas had one) is silently passed.
+  // Separating the two cases needs the node's `kind`, which `CompiledNode`
+  // does not carry and which lives in `shared/`, so it is not a change to
+  // make quietly. Until then `tools/import/validate.py` catches it on the
+  // scenario, before the file is written.
   // ---------------------------------------------------------------------
   const reachedByNext = new Set<string>();
   for (const path of network.paths) {

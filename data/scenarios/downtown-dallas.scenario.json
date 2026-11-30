@@ -1226,30 +1226,6 @@
    "tags": {}
   },
   {
-   "id": "n0045",
-   "name": "5706869644",
-   "x": 455.848,
-   "y": -528.762,
-   "z": 0.0,
-   "kind": "intersection",
-   "branch": null,
-   "restrictions": [],
-   "options": [
-    {
-     "id": "n0045/current",
-     "label": "Uncontrolled",
-     "control": "none",
-     "params": {}
-    }
-   ],
-   "selected": "n0045/current",
-   "locked": true,
-   "osmIds": [
-    "5706869644"
-   ],
-   "tags": {}
-  },
-  {
    "id": "n0046",
    "name": "Reunion Boulevard at South Houston Street",
    "x": -590.238,
@@ -9882,32 +9858,32 @@
   {
    "id": "e0000",
    "name": "Unnamed Street",
-   "from": "n0218",
-   "to": "n0305",
+   "from": "n0305",
+   "to": "n0218",
    "roadClass": "ramp",
    "centerline": [
     [
-     511.008,
-     -789.826
-    ],
-    [
-     610.192,
-     -763.596
+     718.231,
+     -736.425
     ],
     [
      678.968,
      -746.642
     ],
     [
-     718.231,
-     -736.425
+     610.192,
+     -763.596
+    ],
+    [
+     511.008,
+     -789.826
     ]
    ],
    "elevation": [
-    -0.0,
-    -2.88,
+    -6.0,
     -4.86,
-    -6.0
+    -2.88,
+    -0.0
    ],
    "speedLimit": 13.411,
    "estimated": {
@@ -9919,15 +9895,15 @@
      "id": "e0000/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0000/current",
@@ -10707,17 +10683,17 @@
   {
    "id": "e0012",
    "name": "Canton Street",
-   "from": "n0176",
-   "to": "n0306",
+   "from": "n0306",
+   "to": "n0176",
    "roadClass": "secondary",
    "centerline": [
     [
-     692.78,
-     -366.855
-    ],
-    [
      710.165,
      -349.903
+    ],
+    [
+     692.78,
+     -366.855
     ]
    ],
    "elevation": null,
@@ -10731,8 +10707,7 @@
      "id": "e0012/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -10745,7 +10720,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0012/current",
@@ -11301,41 +11277,41 @@
   {
    "id": "e0021",
    "name": "Ceremonial Drive",
-   "from": "n0013",
-   "to": "n0047",
+   "from": "n0047",
+   "to": "n0013",
    "roadClass": "residential",
    "centerline": [
     [
-     38.056,
-     -638.013
-    ],
-    [
-     36.707,
-     -640.748
-    ],
-    [
-     36.418,
-     -643.538
-    ],
-    [
-     36.824,
-     -646.403
-    ],
-    [
-     38.106,
-     -649.006
-    ],
-    [
-     40.146,
-     -651.082
+     45.61,
+     -652.888
     ],
     [
      42.589,
      -652.307
     ],
     [
-     45.61,
-     -652.888
+     40.146,
+     -651.082
+    ],
+    [
+     38.106,
+     -649.006
+    ],
+    [
+     36.824,
+     -646.403
+    ],
+    [
+     36.418,
+     -643.538
+    ],
+    [
+     36.707,
+     -640.748
+    ],
+    [
+     38.056,
+     -638.013
     ]
    ],
    "elevation": null,
@@ -11354,11 +11330,7 @@
        "type": "car"
       }
      ],
-     "backward": [
-      {
-       "type": "car"
-      }
-     ]
+     "backward": []
     }
    ],
    "selected": "e0021/current",
@@ -11511,37 +11483,37 @@
   {
    "id": "e0024",
    "name": "Unnamed Street",
-   "from": "n0023",
-   "to": "n0307",
+   "from": "n0307",
+   "to": "n0023",
    "roadClass": "ramp",
    "centerline": [
     [
-     -251.434,
-     826.3
-    ],
-    [
-     -251.791,
-     830.408
-    ],
-    [
-     -251.473,
-     834.475
-    ],
-    [
-     -250.336,
-     838.382
-    ],
-    [
-     -248.541,
-     841.758
+     -207.367,
+     883.218
     ],
     [
      -245.572,
      845.448
     ],
     [
-     -207.367,
-     883.218
+     -248.541,
+     841.758
+    ],
+    [
+     -250.336,
+     838.382
+    ],
+    [
+     -251.473,
+     834.475
+    ],
+    [
+     -251.791,
+     830.408
+    ],
+    [
+     -251.434,
+     826.3
     ]
    ],
    "elevation": [
@@ -11563,12 +11535,12 @@
      "id": "e0024/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0024/current",
@@ -12396,33 +12368,33 @@
   {
    "id": "e0038",
    "name": "North Saint Paul Street",
-   "from": "n0029",
-   "to": "n0308",
+   "from": "n0308",
+   "to": "n0029",
    "roadClass": "tertiary",
    "centerline": [
     [
-     -265.841,
-     840.944
-    ],
-    [
-     -272.35,
-     847.509
-    ],
-    [
-     -299.581,
-     873.203
-    ],
-    [
-     -304.063,
-     877.436
+     -307.96,
+     881.126
     ],
     [
      -305.831,
      879.097
     ],
     [
-     -307.96,
-     881.126
+     -304.063,
+     877.436
+    ],
+    [
+     -299.581,
+     873.203
+    ],
+    [
+     -272.35,
+     847.509
+    ],
+    [
+     -265.841,
+     840.944
     ]
    ],
    "elevation": null,
@@ -12436,8 +12408,7 @@
      "id": "e0038/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -12450,7 +12421,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0038/current",
@@ -12537,27 +12509,27 @@
   {
    "id": "e0040",
    "name": "Unnamed Street",
-   "from": "n0123",
-   "to": "n0310",
+   "from": "n0310",
+   "to": "n0123",
    "roadClass": "ramp",
    "centerline": [
     [
-     535.32,
-     -834.361
+     384.546,
+     -879.485
     ],
     [
      437.386,
      -863.925
     ],
     [
-     384.546,
-     -879.485
+     535.32,
+     -834.361
     ]
    ],
    "elevation": [
-    -0.0,
+    -6.0,
     -3.9,
-    -6.0
+    -0.0
    ],
    "speedLimit": 20.117,
    "estimated": {
@@ -12569,15 +12541,15 @@
      "id": "e0040/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0040/current",
@@ -12660,88 +12632,6 @@
      "concrete",
      "asphalt"
     ]
-   }
-  },
-  {
-   "id": "e0042",
-   "name": "Unnamed Street",
-   "from": "n0024",
-   "to": "n0094",
-   "roadClass": "secondary",
-   "centerline": [
-    [
-     -513.752,
-     686.009
-    ],
-    [
-     -524.238,
-     690.528
-    ],
-    [
-     -528.194,
-     693.319
-    ],
-    [
-     -533.069,
-     698.821
-    ],
-    [
-     -542.1,
-     709.561
-    ],
-    [
-     -547.004,
-     716.492
-    ],
-    [
-     -550.131,
-     720.887
-    ],
-    [
-     -553.507,
-     723.69
-    ],
-    [
-     -556.418,
-     724.917
-    ],
-    [
-     -560.096,
-     725.107
-    ],
-    [
-     -563.394,
-     724.173
-    ]
-   ],
-   "elevation": null,
-   "speedLimit": 13.411,
-   "estimated": {
-    "lanes": false,
-    "speedLimit": true
-   },
-   "options": [
-    {
-     "id": "e0042/current",
-     "label": "As built",
-     "kind": "current",
-     "forward": [
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    }
-   ],
-   "selected": "e0042/current",
-   "locked": false,
-   "osmWayIds": [
-    "278144064"
-   ],
-   "tags": {
-    "highway": "secondary_link",
-    "lanes": "1",
-    "oneway": "yes"
    }
   },
   {
@@ -13416,11 +13306,7 @@
        "type": "car"
       }
      ],
-     "backward": [
-      {
-       "type": "car"
-      }
-     ]
+     "backward": []
     }
    ],
    "selected": "e0052/current",
@@ -13949,29 +13835,29 @@
   {
    "id": "e0061",
    "name": "Continental Avenue",
-   "from": "n0268",
-   "to": "n0312",
+   "from": "n0312",
+   "to": "n0268",
    "roadClass": "secondary",
    "centerline": [
     [
-     -661.611,
-     322.916
-    ],
-    [
-     -673.841,
-     325.646
-    ],
-    [
-     -676.149,
-     327.573
+     -710.229,
+     355.389
     ],
     [
      -703.619,
      352.164
     ],
     [
-     -710.229,
-     355.389
+     -676.149,
+     327.573
+    ],
+    [
+     -673.841,
+     325.646
+    ],
+    [
+     -661.611,
+     322.916
     ]
    ],
    "elevation": null,
@@ -13985,8 +13871,7 @@
      "id": "e0061/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -13999,7 +13884,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0061/current",
@@ -14150,29 +14036,29 @@
   {
    "id": "e0064",
    "name": "Ross Avenue",
-   "from": "n0291",
-   "to": "n0313",
+   "from": "n0313",
+   "to": "n0291",
    "roadClass": "secondary",
    "centerline": [
     [
-     -670.496,
-     13.259
-    ],
-    [
-     -677.102,
-     6.422
-    ],
-    [
-     -680.376,
-     5.256
+     -702.818,
+     -2.23
     ],
     [
      -685.068,
      3.739
     ],
     [
-     -702.818,
-     -2.23
+     -680.376,
+     5.256
+    ],
+    [
+     -677.102,
+     6.422
+    ],
+    [
+     -670.496,
+     13.259
     ]
    ],
    "elevation": null,
@@ -14186,15 +14072,15 @@
      "id": "e0064/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0064/current",
@@ -14416,29 +14302,29 @@
   {
    "id": "e0068",
    "name": "San Jacinto Place",
-   "from": "n0035",
-   "to": "n0219",
+   "from": "n0219",
+   "to": "n0035",
    "roadClass": "residential",
    "centerline": [
     [
-     131.192,
-     532.26
-    ],
-    [
-     134.322,
-     523.261
-    ],
-    [
-     135.758,
-     519.131
+     134.0,
+     510.375
     ],
     [
      135.409,
      514.742
     ],
     [
-     134.0,
-     510.375
+     135.758,
+     519.131
+    ],
+    [
+     134.322,
+     523.261
+    ],
+    [
+     131.192,
+     532.26
     ]
    ],
    "elevation": null,
@@ -14457,11 +14343,7 @@
        "type": "car"
       }
      ],
-     "backward": [
-      {
-       "type": "car"
-      }
-     ]
+     "backward": []
     }
    ],
    "selected": "e0068/current",
@@ -14873,69 +14755,69 @@
   {
    "id": "e0075",
    "name": "Jefferson Boulevard Viaduct",
-   "from": "n0239",
-   "to": "n0314",
+   "from": "n0314",
+   "to": "n0239",
    "roadClass": "secondary",
    "centerline": [
     [
-     -441.151,
-     -542.187
-    ],
-    [
-     -438.184,
-     -551.466
-    ],
-    [
-     -423.461,
-     -602.026
-    ],
-    [
-     -420.541,
-     -612.66
-    ],
-    [
-     -403.466,
-     -675.418
-    ],
-    [
-     -379.316,
-     -764.765
-    ],
-    [
-     -377.131,
-     -777.012
-    ],
-    [
-     -376.296,
-     -787.9
-    ],
-    [
-     -376.013,
-     -798.377
-    ],
-    [
-     -377.217,
-     -816.652
-    ],
-    [
-     -380.355,
-     -833.025
-    ],
-    [
-     -384.631,
-     -848.278
-    ],
-    [
-     -392.154,
-     -866.018
+     -410.33,
+     -896.011
     ],
     [
      -400.504,
      -880.502
     ],
     [
-     -410.33,
-     -896.011
+     -392.154,
+     -866.018
+    ],
+    [
+     -384.631,
+     -848.278
+    ],
+    [
+     -380.355,
+     -833.025
+    ],
+    [
+     -377.217,
+     -816.652
+    ],
+    [
+     -376.013,
+     -798.377
+    ],
+    [
+     -376.296,
+     -787.9
+    ],
+    [
+     -377.131,
+     -777.012
+    ],
+    [
+     -379.316,
+     -764.765
+    ],
+    [
+     -403.466,
+     -675.418
+    ],
+    [
+     -420.541,
+     -612.66
+    ],
+    [
+     -423.461,
+     -602.026
+    ],
+    [
+     -438.184,
+     -551.466
+    ],
+    [
+     -441.151,
+     -542.187
     ]
    ],
    "elevation": [
@@ -14965,8 +14847,7 @@
      "id": "e0075/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -14976,7 +14857,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0075/current",
@@ -15606,138 +15488,6 @@
     "highway": "secondary",
     "lanes": "2",
     "name": "Browder Street",
-    "oneway": "yes"
-   }
-  },
-  {
-   "id": "e0085",
-   "name": "Unnamed Street",
-   "from": "n0044",
-   "to": "n0045",
-   "roadClass": "secondary",
-   "centerline": [
-    [
-     457.939,
-     -560.269
-    ],
-    [
-     457.133,
-     -535.99
-    ],
-    [
-     455.848,
-     -528.762
-    ]
-   ],
-   "elevation": null,
-   "speedLimit": 13.411,
-   "estimated": {
-    "lanes": true,
-    "speedLimit": true
-   },
-   "options": [
-    {
-     "id": "e0085/current",
-     "label": "As built",
-     "kind": "current",
-     "forward": [],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ]
-    }
-   ],
-   "selected": "e0085/current",
-   "locked": false,
-   "osmWayIds": [
-    "1441771439"
-   ],
-   "tags": {
-    "highway": "secondary_link",
-    "oneway": "yes"
-   }
-  },
-  {
-   "id": "e0086",
-   "name": "Unnamed Street",
-   "from": "n0045",
-   "to": "n0104",
-   "roadClass": "secondary",
-   "centerline": [
-    [
-     455.848,
-     -528.762
-    ],
-    [
-     459.747,
-     -535.059
-    ],
-    [
-     464.736,
-     -538.827
-    ],
-    [
-     471.569,
-     -540.66
-    ],
-    [
-     477.558,
-     -540.657
-    ],
-    [
-     486.782,
-     -536.238
-    ],
-    [
-     490.619,
-     -531.498
-    ],
-    [
-     492.265,
-     -527.737
-    ],
-    [
-     493.392,
-     -519.759
-    ],
-    [
-     494.268,
-     -509.168
-    ]
-   ],
-   "elevation": null,
-   "speedLimit": 13.411,
-   "estimated": {
-    "lanes": true,
-    "speedLimit": true
-   },
-   "options": [
-    {
-     "id": "e0086/current",
-     "label": "As built",
-     "kind": "current",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    }
-   ],
-   "selected": "e0086/current",
-   "locked": false,
-   "osmWayIds": [
-    "9945662"
-   ],
-   "tags": {
-    "highway": "secondary_link",
     "oneway": "yes"
    }
   },
@@ -16620,81 +16370,6 @@
     "oneway": "yes",
     "surface": "asphalt",
     "tunnel": "building_passage"
-   }
-  },
-  {
-   "id": "e0100",
-   "name": "Unnamed Street",
-   "from": "n0054",
-   "to": "n0055",
-   "roadClass": "tertiary",
-   "centerline": [
-    [
-     -303.095,
-     435.568
-    ],
-    [
-     -298.959,
-     434.489
-    ],
-    [
-     -297.261,
-     433.515
-    ],
-    [
-     -295.971,
-     432.776
-    ],
-    [
-     -285.61,
-     422.541
-    ],
-    [
-     -282.67,
-     419.973
-    ],
-    [
-     -279.197,
-     419.235
-    ],
-    [
-     -275.693,
-     419.718
-    ],
-    [
-     -272.55,
-     421.359
-    ]
-   ],
-   "elevation": null,
-   "speedLimit": 13.411,
-   "estimated": {
-    "lanes": false,
-    "speedLimit": true
-   },
-   "options": [
-    {
-     "id": "e0100/current",
-     "label": "As built",
-     "kind": "current",
-     "forward": [
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    }
-   ],
-   "selected": "e0100/current",
-   "locked": false,
-   "osmWayIds": [
-    "615990124"
-   ],
-   "tags": {
-    "highway": "tertiary_link",
-    "lanes": "1",
-    "oneway": "yes",
-    "surface": "asphalt"
    }
   },
   {
@@ -20514,37 +20189,37 @@
   {
    "id": "e0157",
    "name": "Unnamed Street",
-   "from": "n0096",
-   "to": "n0323",
+   "from": "n0323",
+   "to": "n0096",
    "roadClass": "ramp",
    "centerline": [
     [
-     -11.358,
-     885.395
-    ],
-    [
-     11.433,
-     874.099
-    ],
-    [
-     18.492,
-     872.582
-    ],
-    [
-     29.149,
-     873.802
-    ],
-    [
-     37.709,
-     876.753
+     51.013,
+     888.592
     ],
     [
      45.654,
      882.244
     ],
     [
-     51.013,
-     888.592
+     37.709,
+     876.753
+    ],
+    [
+     29.149,
+     873.802
+    ],
+    [
+     18.492,
+     872.582
+    ],
+    [
+     11.433,
+     874.099
+    ],
+    [
+     -11.358,
+     885.395
     ]
    ],
    "elevation": [
@@ -20566,12 +20241,12 @@
      "id": "e0157/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0157/current",
@@ -22665,21 +22340,21 @@
   {
    "id": "e0189",
    "name": "Unnamed Street",
-   "from": "n0084",
-   "to": "n0325",
+   "from": "n0325",
+   "to": "n0084",
    "roadClass": "ramp",
    "centerline": [
     [
-     660.782,
-     489.912
+     691.525,
+     543.427
     ],
     [
      685.316,
      532.526
     ],
     [
-     691.525,
-     543.427
+     660.782,
+     489.912
     ]
    ],
    "elevation": [
@@ -22697,12 +22372,12 @@
      "id": "e0189/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0189/current",
@@ -24362,21 +24037,21 @@
   {
    "id": "e0213",
    "name": "San Jacinto Place",
-   "from": "n0219",
-   "to": "n0114",
+   "from": "n0114",
+   "to": "n0219",
    "roadClass": "residential",
    "centerline": [
     [
-     134.0,
-     510.375
+     106.458,
+     482.023
     ],
     [
      111.238,
      486.937
     ],
     [
-     106.458,
-     482.023
+     134.0,
+     510.375
     ]
    ],
    "elevation": null,
@@ -24390,12 +24065,12 @@
      "id": "e0213/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0213/current",
@@ -29977,37 +29652,37 @@
   {
    "id": "e0294",
    "name": "Ceremonial Drive",
-   "from": "n0047",
-   "to": "n0155",
+   "from": "n0155",
+   "to": "n0047",
    "roadClass": "residential",
    "centerline": [
     [
-     45.61,
-     -652.888
-    ],
-    [
-     33.928,
-     -654.939
-    ],
-    [
-     -2.4,
-     -655.317
-    ],
-    [
-     -32.674,
-     -657.921
-    ],
-    [
-     -51.824,
-     -660.982
+     -89.402,
+     -669.728
     ],
     [
      -80.462,
      -667.412
     ],
     [
-     -89.402,
-     -669.728
+     -51.824,
+     -660.982
+    ],
+    [
+     -32.674,
+     -657.921
+    ],
+    [
+     -2.4,
+     -655.317
+    ],
+    [
+     33.928,
+     -654.939
+    ],
+    [
+     45.61,
+     -652.888
     ]
    ],
    "elevation": null,
@@ -30021,12 +29696,12 @@
      "id": "e0294/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0294/current",
@@ -30669,21 +30344,21 @@
   {
    "id": "e0304",
    "name": "North Pearl Street",
-   "from": "n0202",
-   "to": "n0338",
+   "from": "n0338",
+   "to": "n0202",
    "roadClass": "secondary",
    "centerline": [
     [
-     137.429,
-     879.172
+     127.28,
+     890.179
     ],
     [
      130.032,
      886.962
     ],
     [
-     127.28,
-     890.179
+     137.429,
+     879.172
     ]
    ],
    "elevation": null,
@@ -30697,8 +30372,7 @@
      "id": "e0304/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -30708,7 +30382,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0304/current",
@@ -31039,25 +30714,25 @@
   {
    "id": "e0310",
    "name": "Woodall Rodgers Freeway",
-   "from": "n0029",
-   "to": "n0339",
+   "from": "n0339",
+   "to": "n0029",
    "roadClass": "frontage",
    "centerline": [
     [
-     -265.841,
-     840.944
-    ],
-    [
-     -259.971,
-     847.068
+     -225.686,
+     882.837
     ],
     [
      -236.299,
      871.766
     ],
     [
-     -225.686,
-     882.837
+     -259.971,
+     847.068
+    ],
+    [
+     -265.841,
+     840.944
     ]
    ],
    "elevation": null,
@@ -31071,8 +30746,7 @@
      "id": "e0310/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -31082,7 +30756,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0310/current",
@@ -32269,22 +31944,22 @@
   {
    "id": "e0329",
    "name": "Unnamed Street",
-   "from": "n0218",
-   "to": "n0344",
+   "from": "n0344",
+   "to": "n0218",
    "roadClass": "ramp",
    "centerline": [
     [
-     511.008,
-     -789.826
-    ],
-    [
      717.811,
      -716.308
+    ],
+    [
+     511.008,
+     -789.826
     ]
    ],
    "elevation": [
-    -0.0,
-    -6.0
+    -6.0,
+    -0.0
    ],
    "speedLimit": 13.411,
    "estimated": {
@@ -32296,12 +31971,12 @@
      "id": "e0329/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0329/current",
@@ -32876,25 +32551,25 @@
   {
    "id": "e0339",
    "name": "Griffin Street West",
-   "from": "n0175",
-   "to": "n0347",
+   "from": "n0347",
+   "to": "n0175",
    "roadClass": "secondary",
    "centerline": [
     [
-     645.548,
-     -852.331
-    ],
-    [
-     677.55,
-     -819.758
+     719.117,
+     -778.916
     ],
     [
      715.345,
      -781.816
     ],
     [
-     719.117,
-     -778.916
+     677.55,
+     -819.758
+    ],
+    [
+     645.548,
+     -852.331
     ]
    ],
    "elevation": [
@@ -32913,8 +32588,7 @@
      "id": "e0339/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -32924,7 +32598,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0339/current",
@@ -32946,25 +32621,25 @@
   {
    "id": "e0340",
    "name": "South Ervay Street",
-   "from": "n0227",
-   "to": "n0348",
+   "from": "n0348",
+   "to": "n0227",
    "roadClass": "secondary",
    "centerline": [
     [
-     671.465,
-     -682.598
-    ],
-    [
-     676.837,
-     -687.623
+     718.026,
+     -726.641
     ],
     [
      693.463,
      -702.84
     ],
     [
-     718.026,
-     -726.641
+     676.837,
+     -687.623
+    ],
+    [
+     671.465,
+     -682.598
     ]
    ],
    "elevation": [
@@ -32983,8 +32658,7 @@
      "id": "e0340/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -32997,7 +32671,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0340/current",
@@ -33019,21 +32694,21 @@
   {
    "id": "e0341",
    "name": "Marilla Street",
-   "from": "n0176",
-   "to": "n0349",
+   "from": "n0349",
+   "to": "n0176",
    "roadClass": "secondary",
    "centerline": [
     [
-     692.78,
-     -366.855
+     710.422,
+     -362.192
     ],
     [
      709.845,
      -362.327
     ],
     [
-     710.422,
-     -362.192
+     692.78,
+     -366.855
     ]
    ],
    "elevation": null,
@@ -33047,15 +32722,15 @@
      "id": "e0341/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0341/current",
@@ -33827,17 +33502,7 @@
        "type": "bike"
       }
      ],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ]
+     "backward": []
     }
    ],
    "selected": "e0353/current",
@@ -34380,41 +34045,41 @@
   {
    "id": "e0361",
    "name": "North Field Street",
-   "from": "n0095",
-   "to": "n0350",
+   "from": "n0350",
+   "to": "n0095",
    "roadClass": "secondary",
    "centerline": [
     [
-     -576.649,
-     787.221
-    ],
-    [
-     -580.07,
-     799.875
-    ],
-    [
-     -580.93,
-     803.396
-    ],
-    [
-     -583.047,
-     811.051
-    ],
-    [
-     -585.828,
-     818.648
-    ],
-    [
-     -589.907,
-     825.553
+     -635.316,
+     874.317
     ],
     [
      -597.023,
      834.28
     ],
     [
-     -635.316,
-     874.317
+     -589.907,
+     825.553
+    ],
+    [
+     -585.828,
+     818.648
+    ],
+    [
+     -583.047,
+     811.051
+    ],
+    [
+     -580.93,
+     803.396
+    ],
+    [
+     -580.07,
+     799.875
+    ],
+    [
+     -576.649,
+     787.221
     ]
    ],
    "elevation": null,
@@ -34428,8 +34093,7 @@
      "id": "e0361/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -34442,7 +34106,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0361/current",
@@ -35306,33 +34971,33 @@
   {
    "id": "e0375",
    "name": "South Griffin Street",
-   "from": "n0051",
-   "to": "n0351",
+   "from": "n0351",
+   "to": "n0051",
    "roadClass": "secondary",
    "centerline": [
     [
-     -14.269,
-     -855.785
-    ],
-    [
-     -7.527,
-     -860.448
-    ],
-    [
-     -1.521,
-     -864.428
-    ],
-    [
-     18.063,
-     -872.763
+     59.768,
+     -886.238
     ],
     [
      49.631,
      -883.212
     ],
     [
-     59.768,
-     -886.238
+     18.063,
+     -872.763
+    ],
+    [
+     -1.521,
+     -864.428
+    ],
+    [
+     -7.527,
+     -860.448
+    ],
+    [
+     -14.269,
+     -855.785
     ]
    ],
    "elevation": null,
@@ -35346,8 +35011,7 @@
      "id": "e0375/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -35360,7 +35024,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0375/current",
@@ -35946,33 +35611,33 @@
   {
    "id": "e0385",
    "name": "Reunion Boulevard",
-   "from": "n0040",
-   "to": "n0352",
+   "from": "n0352",
+   "to": "n0040",
    "roadClass": "tertiary",
    "centerline": [
     [
-     -615.737,
-     -619.725
-    ],
-    [
-     -626.776,
-     -638.314
-    ],
-    [
-     -656.677,
-     -691.041
-    ],
-    [
-     -665.27,
-     -703.744
+     -687.78,
+     -727.82
     ],
     [
      -676.319,
      -717.363
     ],
     [
-     -687.78,
-     -727.82
+     -665.27,
+     -703.744
+    ],
+    [
+     -656.677,
+     -691.041
+    ],
+    [
+     -626.776,
+     -638.314
+    ],
+    [
+     -615.737,
+     -619.725
     ]
    ],
    "elevation": [
@@ -35993,8 +35658,7 @@
      "id": "e0385/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -36007,7 +35671,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0385/current",
@@ -41525,11 +41190,7 @@
        "type": "car"
       }
      ],
-     "backward": [
-      {
-       "type": "car"
-      }
-     ]
+     "backward": []
     }
    ],
    "selected": "e0467/current",
@@ -42889,21 +42550,21 @@
   {
    "id": "e0488",
    "name": "Elm Street",
-   "from": "n0138",
-   "to": "n0362",
+   "from": "n0362",
+   "to": "n0138",
    "roadClass": "secondary",
    "centerline": [
     [
-     666.478,
-     198.928
+     698.542,
+     207.139
     ],
     [
      696.596,
      206.634
     ],
     [
-     698.542,
-     207.139
+     666.478,
+     198.928
     ]
    ],
    "elevation": null,
@@ -42917,8 +42578,7 @@
      "id": "e0488/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -42931,7 +42591,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0488/current",
@@ -42951,29 +42612,29 @@
   {
    "id": "e0489",
    "name": "North Pearl Street",
-   "from": "n0231",
-   "to": "n0363",
+   "from": "n0363",
+   "to": "n0231",
    "roadClass": "secondary",
    "centerline": [
     [
-     646.268,
-     474.511
-    ],
-    [
-     655.195,
-     469.76
-    ],
-    [
-     671.968,
-     459.959
+     693.577,
+     445.099
     ],
     [
      693.407,
      445.252
     ],
     [
-     693.577,
-     445.099
+     671.968,
+     459.959
+    ],
+    [
+     655.195,
+     469.76
+    ],
+    [
+     646.268,
+     474.511
     ]
    ],
    "elevation": null,
@@ -42987,15 +42648,15 @@
      "id": "e0489/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0489/current",
@@ -43497,25 +43158,25 @@
   {
    "id": "e0497",
    "name": "Jackson Street",
-   "from": "n0107",
-   "to": "n0364",
+   "from": "n0364",
+   "to": "n0107",
    "roadClass": "residential",
    "centerline": [
     [
-     626.694,
-     -70.962
-    ],
-    [
-     633.633,
-     -68.92
+     703.878,
+     -48.589
     ],
     [
      696.29,
      -50.895
     ],
     [
-     703.878,
-     -48.589
+     633.633,
+     -68.92
+    ],
+    [
+     626.694,
+     -70.962
     ]
    ],
    "elevation": null,
@@ -43529,8 +43190,7 @@
      "id": "e0497/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -43540,7 +43200,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0497/current",
@@ -43559,29 +43220,29 @@
   {
    "id": "e0498",
    "name": "Commerce Street",
-   "from": "n0120",
-   "to": "n0365",
+   "from": "n0365",
+   "to": "n0120",
    "roadClass": "secondary",
    "centerline": [
     [
-     -659.076,
-     -336.501
-    ],
-    [
-     -672.946,
-     -333.782
-    ],
-    [
-     -684.543,
-     -330.872
+     -696.084,
+     -327.164
     ],
     [
      -695.562,
      -327.395
     ],
     [
-     -696.084,
-     -327.164
+     -684.543,
+     -330.872
+    ],
+    [
+     -672.946,
+     -333.782
+    ],
+    [
+     -659.076,
+     -336.501
     ]
    ],
    "elevation": null,
@@ -43595,8 +43256,7 @@
      "id": "e0498/current",
      "label": "As built",
      "kind": "current",
-     "forward": [],
-     "backward": [
+     "forward": [
       {
        "type": "car"
       },
@@ -43609,7 +43269,8 @@
       {
        "type": "car"
       }
-     ]
+     ],
+     "backward": []
     }
    ],
    "selected": "e0498/current",
@@ -47806,71 +47467,6 @@
    }
   },
   {
-   "id": "e0560",
-   "name": "Unnamed Street",
-   "from": "n0303",
-   "to": "n0304",
-   "roadClass": "secondary",
-   "centerline": [
-    [
-     403.634,
-     654.264
-    ],
-    [
-     389.403,
-     659.015
-    ],
-    [
-     350.476,
-     695.025
-    ],
-    [
-     348.613,
-     695.818
-    ],
-    [
-     346.707,
-     695.556
-    ],
-    [
-     341.893,
-     692.272
-    ]
-   ],
-   "elevation": null,
-   "speedLimit": 13.411,
-   "estimated": {
-    "lanes": true,
-    "speedLimit": true
-   },
-   "options": [
-    {
-     "id": "e0560/current",
-     "label": "As built",
-     "kind": "current",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    }
-   ],
-   "selected": "e0560/current",
-   "locked": false,
-   "osmWayIds": [
-    "1035081023"
-   ],
-   "tags": {
-    "highway": "secondary_link",
-    "oneway": "yes",
-    "surface": "asphalt"
-   }
-  },
-  {
    "id": "e0561",
    "name": "North Pearl Street",
    "from": "n0304",
@@ -49405,7 +49001,7 @@
    "name": "Parking",
    "at": {
     "edge": "e0075",
-    "t": 0.499
+    "t": 0.501
    },
    "weight": 1.0,
    "capacity": 98,
@@ -49911,7 +49507,7 @@
    "name": "Parking",
    "at": {
     "edge": "e0189",
-    "t": 0.8896
+    "t": 0.1104
    },
    "weight": 1.0,
    "capacity": 312,

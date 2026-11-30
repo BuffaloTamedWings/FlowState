@@ -149,14 +149,43 @@ describe('downtown Dallas scenario (step 8)', () => {
     }
   });
 
-  it('has no more validation errors than the recorded baseline', () => {
-    // A ratchet, not a target. The remaining failures are genuine one-way
-    // artifacts in OSM -- interior streets that can be entered but not left,
-    // or whose only exit is a reversal -- and step 8d fixes them through
-    // `overrides.json`. **Lower this number as they go; never raise it.**
-    const BASELINE = 11;
+  it('compiles with no validation errors at all', () => {
+    // This was a ratchet at 11 while step 8d was open. `overrides.json` closed
+    // the last of them, so it is now an equality: the import refuses to write a
+    // scenario its own validator rejects, and this is the compile step -- which
+    // sees real lane geometry and so catches more -- agreeing.
     const problems = validateNetwork(compileScenario(scenario));
     const errors = problems.filter((p) => p.severity === 'error');
-    expect(errors.length).toBeLessThanOrEqual(BASELINE);
+    expect(errors.map((e) => `${e.code} ${e.path ?? e.node ?? ''}`)).toEqual([]);
+  });
+
+  it('has no interior node that traffic cannot both enter and leave', () => {
+    // `validateNetwork` gates its dead-end/unreachable checks on "the node is
+    // in the compiled network", and a node with *no* connectors at all is not
+    // in there -- so two one-way slip roads leaving a node nothing arrives at
+    // were invisible to it (n0045, now deleted in `overrides.json`). Closing
+    // that gap properly needs the node's `kind`, which the compiled network
+    // does not carry, so this checks the scenario instead.
+    const inAt = new Map<string, number>();
+    const outAt = new Map<string, number>();
+    const bump = (m: Map<string, number>, k: string): void => void m.set(k, (m.get(k) ?? 0) + 1);
+    for (const e of scenario.edges) {
+      const sel = selectedEdgeOption(e);
+      const f = sel.forward.filter((l) => l.type === 'car').length;
+      const b = sel.backward.filter((l) => l.type === 'car').length;
+      if (f > 0) {
+        bump(outAt, e.from);
+        bump(inAt, e.to);
+      }
+      if (b > 0) {
+        bump(outAt, e.to);
+        bump(inAt, e.from);
+      }
+    }
+    const stuck = scenario.nodes
+      .filter((n) => n.kind !== 'boundary' && n.kind !== 'rampEnd')
+      .filter((n) => (inAt.get(n.id) ?? 0) === 0 || (outAt.get(n.id) ?? 0) === 0)
+      .map((n) => `${n.id} (${n.name}) in=${inAt.get(n.id) ?? 0} out=${outAt.get(n.id) ?? 0}`);
+    expect(stuck).toEqual([]);
   });
 });

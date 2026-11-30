@@ -1,0 +1,66 @@
+{
+  "note": [
+    "Hand fixes for the downtown Dallas import (PRD section 11 step 12). Applied",
+    "last, after everything derived from OSM, so re-running the import never loses",
+    "them. Every entry carries the OSM ids of what it meant: if a re-pull shifts the",
+    "scenario ids, the import fails loudly instead of editing the wrong street.",
+    "",
+    "Everything here was found by running the import and reading the validation",
+    "errors it refused to write past. Each entry says which error it answers."
+  ],
+
+  "edges": {
+    "e0021": {
+      "osmWayIds": ["613944024"],
+      "oneway": "backward",
+      "why": "Ceremonial Drive is the one-way loop around City Hall, and this 20 m piece is the only part of it OSM maps as two-way. Its forward direction is both unreachable and a dead end: traffic arrives from e0294 at n0047 and leaves on e0022 at n0013, which is the backward direction. Keeping only that makes the loop continuous."
+    },
+    "e0052": {
+      "osmWayIds": ["829556586"],
+      "oneway": "forward",
+      "why": "Patterson Street east of N Field: the continuation e0539 is one-way away from n0292, so nothing can ever feed this edge's backward lane. One-way towards n0292 is how the street actually runs."
+    },
+    "e0068": {
+      "osmWayIds": ["1156105484", "9980377"],
+      "oneway": "backward",
+      "why": "San Jacinto Place: e0213 is one-way into n0219, and the only way out of n0219 is back along this edge, so its forward direction is a dead end. One-way n0219 -> n0035."
+    },
+    "e0353": {
+      "osmWayIds": ["1137894676", "1137894677", "90961552"],
+      "oneway": "forward",
+      "why": "South Akard between Canton and Cadiz. Akard is one-way through here (e0349 in, e0354 out at n0181) and Cadiz is one-way away from n0182, so the two backward lanes OSM gives this block have nothing that can enter them."
+    },
+    "e0467": {
+      "osmWayIds": ["765132832"],
+      "oneway": "forward",
+      "why": "Jackson Street east of Lane: Browder (e0496) is one-way away from n0258, so the backward lane is unreachable."
+    }
+  },
+
+  "deleteEdges": {
+    "e0042": {
+      "osmWayIds": ["278144064"],
+      "why": "A crossover between the two carriageways of North Field Street, which is a divided one-way pair here. A car using it arrives heading 140 degrees and the only exit heads -60: a U-turn, and the compile step builds no connector for one, so the edge is a dead end however it is tagged. Deleting it is the honest model -- the alternative is teaching the compile step to connect near-antiparallel *distinct* edges, which is a change to turn semantics, not a data fix."
+    },
+    "e0100": {
+      "osmWayIds": ["615990124"],
+      "why": "The same crossover, further north on North Field Street (175 degrees)."
+    },
+    "e0560": {
+      "osmWayIds": ["1035081023"],
+      "why": "The same crossover on North Pearl Street (179 degrees)."
+    },
+    "e0085": {
+      "osmWayIds": ["1441771439"],
+      "why": "A secondary_link slip road leaving n0045, where nothing arrives: its parent street is outside the pull. Two links leave that node and nothing enters it, so no car can ever be on either. n0044 keeps its own arrival (e0529) and exit (e0084) without it."
+    },
+    "e0086": {
+      "osmWayIds": ["9945662"],
+      "why": "The other half of the same orphaned pair at n0045. n0104 keeps e0379 in and e0188 out."
+    }
+  },
+
+  "nodes": {},
+
+  "addPoints": []
+}

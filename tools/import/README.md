@@ -107,17 +107,29 @@ one file. Deterministic: same cache in, byte-identical JSON out.
 Current output, for comparison when something changes:
 
 ```
-372 nodes, 562 edges, 220 points (120 parking), 1.0 MB
+371 nodes, 557 edges, 220 points (120 parking), 1.0 MB
 classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
 kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
-estimated lanes on 164/562 edges, speed limit on 509/562
-compile   1565 lanes, 3101 connectors — 11 validation errors
+estimated lanes on 161/557 edges, speed limit on 504/557
+overrides 5 edges made one-way, 5 edges deleted, 1 node orphaned by that
+compile   1551 lanes, 3072 connectors — 0 validation errors
 ```
+
+Run it with `--no-overrides` to see the raw import (562 edges, 11 compile
+errors), and `--allow-invalid` to get a file out of a run that failed
+validation. By default a failing run writes `<out>.invalid.json` and exits 1,
+so a scenario nothing can drive never reaches `data/`.
 
 **This pass emits only each element's `current` option**, so the map renders
 and compiles but nothing is editable yet. The option catalog (§7.3) is the
-next pass, and `overrides.json` plus §11 step 13's reachability validation the
-one after.
+next pass.
+
+One-way sections are turned so that travel always runs `from` → `to`
+(`orient_oneways`). Clipping and chain dissolving flip sections freely, and
+without this 26 one-way streets came out with an empty `forward` and their
+lanes in `backward` — legal to compile, but it reads as a street nobody can
+drive and it puts lane 0 on the wrong side of the road for anything that
+trusts the lane-order convention.
 
 Four decisions in here are not what a first read of §11 would suggest, and
 each is explained at length at the point it happens:
@@ -164,19 +176,57 @@ Projection is UTM zone 14N with the origin's easting/northing subtracted, so
 coordinates come out as local metres with **x = east, y = north**, matching the
 rest of the codebase.
 
+### `validate.py`
+
+PRD §11 step 13, run on the finished scenario before it is written: ids and
+references resolve, centerlines start and end at their nodes, every travel
+direction can be both entered and left, every spawn can reach a sink.
+
+`web/src/compile/validate.ts` is still the authority, because it checks the
+real compiled network. This one works a level up, on edge directions rather
+than lanes, and **deliberately does not classify turns**: `turnOf` measures
+its 150° U-turn angle on the lane polyline, offset from the centerline and
+trimmed back by the node setback, and on a tight loop like Ceremonial Drive
+the two measurements disagree by tens of degrees. Repeating the test here
+raised five false alarms against movements that compile fine, and a gate that
+blocks the import must not cry wolf. So this check is sound but incomplete: a
+clean run here is not a promise of a clean compile.
+
+It does catch one thing the compile step misses. Both of `validate.ts`'s
+reachability checks are gated on "the far node is in the compiled network",
+which is how boundary and rampEnd nodes are excused — and a node with no
+connectors at all is not in there either, so an interior junction nothing can
+reach was invisible to it. Downtown had one (two one-way slip roads leaving a
+node nothing arrived at). Fixing that properly needs `kind` on `CompiledNode`,
+which lives in `shared/`.
+
 ## Hand fixes
 
-`overrides.json` (not written yet) will hold every hand correction: lane
-counts, controls, deleted edges, extra restrictions, lunch zones, option
-tweaks. The converter applies it **last**, so re-running the import never
-loses hand cleanup.
+`overrides.json` holds every hand correction: one-way direction, lane counts,
+speed limits, road class, controls, extra restrictions, deleted edges, added
+points (lunch zones live here). The converter applies it **last**, so
+re-running the import never loses hand cleanup.
 
-The 11 validation errors left are all the same shape: an interior street that
-can be entered but not left, or whose only exit is a reversal. They come from
-real one-way tagging in OSM, not from the converter, and the fix for each is
-either deleting a stub or flipping a one-way — which is what `overrides.json`
-is for. `web/test/compile/downtown.test.ts` holds that count as a **ratchet**:
-lower it as they go, never raise it.
+Overrides are keyed by scenario id (`e0021`) because that is what the
+validator, the compiled network and the browser all report — but those ids are
+*positional*, so a re-pull that adds one way shifts every id after it. Each
+entry therefore also carries the `osmWayIds`/`osmIds` of what it meant, and
+applying checks them: if the data moves, the import fails with exit code 2
+instead of quietly flipping the wrong street one-way. Fix the ids, don't
+delete the guard.
+
+The nine entries there now are the whole of what the raw import got wrong:
+five two-way blocks in one-way corridors (OSM maps the corridor one-way and
+one block two-way, so the extra direction has nothing feeding it), three
+crossovers between the carriageways of a divided one-way pair, and one
+orphaned slip-road pair whose parent street is outside the pull.
+
+The crossovers are the one judgement call. A car using one arrives and leaves
+on near-opposite headings, which `turnOf` calls a U-turn and the compile step
+builds no connector for, so the edge is a dead end however it is tagged.
+Deleting it models downtown as it can be driven *in this simulation*; the
+alternative is letting the compile step connect near-antiparallel **distinct**
+edges, which changes turn semantics for every scenario and is not a data fix.
 
 **Don't hand-edit the scenario or compiled JSON in `data/`.** They are
 generated. Fixes go in `overrides.json`.

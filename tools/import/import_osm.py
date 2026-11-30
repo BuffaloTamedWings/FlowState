@@ -51,12 +51,15 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import area
+from overrides import OverrideError, apply_overrides, load_overrides
 from tagutil import as_float, as_int, first, listify, present
+from validate import validate
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "cache"
 REPO = HERE.parent.parent
 DEFAULT_OUT = REPO / "data" / "scenarios" / "downtown-dallas.scenario.json"
+OVERRIDES = HERE / "overrides.json"
 
 SCENARIO_FORMAT = "flowstate-scenario"
 SCENARIO_VERSION = 1
@@ -899,11 +902,40 @@ def build_lanes(sec, road_class):
     backward = side(n_bwd, "left") if two_way else []
 
     # The section may have been turned end for end since the tags were read
-    # -- clipping and chain dissolving both do that -- in which case OSM's
-    # "forward" is our `backward`.
-    if sec["rev"]:
+    # -- clipping, chain dissolving and `orient_oneways` all do that.
+    if two_way:
+        # On a two-way street the reversal is what tells us OSM's
+        # `lanes:forward` is now our `backward`; `fwd`/`bwd` cannot, since
+        # both stay True.
+        if sec["rev"]:
+            forward, backward = backward, forward
+    elif not sec["fwd"]:
+        # A one-way whose travel runs b -> a. `orient_oneways` normally turns
+        # these around before we get here, so this is the belt to its braces.
         forward, backward = backward, forward
     return forward, backward, estimated
+
+
+def orient_oneways(w: Work) -> int:
+    """
+    Turns every one-way section so that travel runs `from` -> `to`.
+
+    The convention (CLAUDE.md) is that a one-way street keeps its lanes in
+    `forward` and leaves `backward` empty, and lane *order* is left to right
+    in the direction of travel -- both of which only hold if the reference
+    direction is the direction of travel. Clipping and chain dissolving flip
+    sections freely, so without this pass a one-way flipped along the way
+    comes out with an empty `forward` and its lanes in `backward`: legal to
+    compile, but it reads as a street nobody can drive and it puts lane 0 on
+    the wrong side of the road for anything that trusts the convention.
+    """
+    flipped = 0
+    for sid in sorted(w.sections):
+        sec = w.sections[sid]
+        if sec["bwd"] and not sec["fwd"]:
+            reverse_section(sec)
+            flipped += 1
+    return flipped
 
 
 def parse_speed(tags, road_class):
@@ -1634,6 +1666,15 @@ CONTROL_LABEL = {
 def main() -> int:
     ap = argparse.ArgumentParser(description="cache -> FlowState scenario")
     ap.add_argument("-o", "--out", default=str(DEFAULT_OUT), help="output scenario path")
+    ap.add_argument(
+        "--overrides", default=str(OVERRIDES), help="hand fixes to apply last (section 11 step 12)"
+    )
+    ap.add_argument("--no-overrides", action="store_true", help="skip overrides.json (to see the raw import)")
+    ap.add_argument(
+        "--allow-invalid",
+        action="store_true",
+        help="write the scenario even if validation fails (it normally goes to <out>.invalid.json)",
+    )
     args = ap.parse_args()
 
     import osmnx as ox
@@ -1670,6 +1711,9 @@ def main() -> int:
     mains = load_mainlines(to_local)
     promoted = classify_frontage(w, mains, classes)
     log(f"frontage        {promoted} sections promoted (<= {FRONTAGE_MAX_DIST_M:.0f} m, parallel)")
+
+    flipped = orient_oneways(w)
+    log(f"oriented        {flipped} one-way sections turned to run from -> to")
 
     kinds, branches = {}, {}
     for nid in sorted(w.nodes):
@@ -1713,7 +1757,45 @@ def main() -> int:
 
     scenario = emit(w, classes, kinds, branches, restrictions, points, scenery, poly, meta)
 
+    # Section 11 step 12: hand fixes go on last, so a re-import never loses them.
+    if args.no_overrides:
+        log("overrides       skipped (--no-overrides)")
+    else:
+        ov = load_overrides(Path(args.overrides))
+        if not ov:
+            log(f"overrides       none ({Path(args.overrides).name} not present)")
+        else:
+            ostats = apply_overrides(scenario, ov)
+            log(
+                "overrides       "
+                + ", ".join(f"{k} {v}" for k, v in sorted(ostats.items()) if v)
+                + f"  ({len(scenario['nodes'])} nodes, {len(scenario['edges'])} edges left)"
+            )
+
+    # Section 11 step 13: validate *before* writing, so a scenario that cannot
+    # be driven never lands in data/ for the app to load.
+    errors = validate(scenario)
+    for code, where, msg in errors[:40]:
+        log(f"  error [{code}] {where}: {msg}")
+    if len(errors) > 40:
+        log(f"  ... and {len(errors) - 40} more")
+
     out = Path(args.out)
+    if errors and not args.allow_invalid:
+        bad = out.with_suffix(".invalid.json")
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text(json.dumps(scenario, indent=1) + "\n")
+        log(
+            f"\nREFUSED to write: {len(errors)} validation error(s). "
+            f"Wrote {bad.name} instead so you can look at it. "
+            "Fix them in overrides.json, or pass --allow-invalid."
+        )
+        return 1
+    if errors:
+        log(f"\nvalidation      {len(errors)} error(s), written anyway (--allow-invalid)")
+    else:
+        log("validation      clean")
+
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(scenario, indent=1) + "\n")
     log(
@@ -1729,4 +1811,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except OverrideError as exc:
+        log(f"\noverrides.json is out of date:\n  {exc}")
+        sys.exit(2)
