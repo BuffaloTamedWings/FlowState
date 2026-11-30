@@ -80,4 +80,23 @@ describe('createCarsView', () => {
     view.update({ simTime: 1.2, cars: new Map() }, frame(1.1, 6), 1);
     view.dispose();
   });
+
+  it('grows capacity beyond the initial allocation without throwing', () => {
+    const view = createCarsView(lookup, 1);
+    const cars = new Map<number, { vehicleId: number; pathIndex: number; s: number; speed: number; flags: number }>();
+    for (let id = 0; id < 5; id++) {
+      cars.set(id, { vehicleId: id, pathIndex: 0, s: id, speed: 10, flags: 0 });
+    }
+    expect(() => view.update({ simTime: 1, cars }, null, 1)).not.toThrow();
+    view.dispose();
+  });
+
+  it('disposing immediately (before loadVehicleModels can resolve) does not throw', () => {
+    // Vitest's jsdom/node environment has no `fetch`, so the background
+    // `loadVehicleModels()` call this kicks off is guaranteed to reject --
+    // this just checks that a dispose() landing before (or racing) that
+    // rejection is safe, per the `disposed` guard in cars.ts.
+    const view = createCarsView(lookup);
+    expect(() => view.dispose()).not.toThrow();
+  });
 });

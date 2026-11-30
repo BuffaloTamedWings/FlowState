@@ -14,16 +14,19 @@ import {
   buildScenery,
   configureShadowCamera,
   createCarsView,
-  createHeatmapView,
+  createCongestionField,
+  createCongestionOverlay,
   createLightingRig,
   enableShadows,
   frameBounds,
   refreshLighting,
   SCENE_BACKGROUND,
   subscribeTheme,
+  theme,
   type CarsView,
+  type CongestionField,
+  type CongestionOverlay,
   type GroundView,
-  type HeatmapView,
   type LightingRig,
   type NetworkView,
   type SceneryView,
@@ -32,6 +35,7 @@ import { createTransport, EngineClient, type TickFrame } from '@web/sim/index.js
 
 import { LayoutState } from './ui/layoutState.js';
 import { edgeOptionsFor, nodeOptionsFor } from './ui/options.js';
+import { heatmapGate, heatmapToggle, shouldRefreshHeatmap } from './ui/heatmapGate.js';
 import { nodesWithLeftTurns } from './ui/leftTurns.js';
 import { decideRunAction } from './ui/runController.js';
 import { findSubgroup, setGroupHighlighted } from './ui/highlight.js';
@@ -96,15 +100,24 @@ let currentPreset: Preset | null = null;
 let lastRunHash: string | null = null;
 let lastRunPresetId: string | null = null;
 let runInFlight = false;
-/** The compiled network currently loaded into the engine; `stats` path indices are only meaningful against this one. */
-let currentNetwork: CompiledNetwork | null = null;
 
 // --- HUD state (step 10) -------------------------------------------------
 const presetsById = new Map<string, Preset>();
 let attribution: string | null = null;
 let speed: PlaybackSpeed = 1;
-let heatmapView: HeatmapView | null = null;
+// Congestion heatmap (P2 rewrite, then made live): `field` accumulates
+// every sim second the sim is running, folding each tick into a per-cell
+// EWMA (congestionField.ts). While the overlay is visible, `onStats` also
+// rebuilds and re-uploads the grid -- throttled to ~6 Hz wall-clock so it
+// doesn't re-blur faster than the eye can read, independent of playback
+// speed. Opening the heatmap no longer requires pausing (heatmapGate.ts).
+let congestionField: CongestionField | null = null;
+const congestionOverlay: CongestionOverlay = createCongestionOverlay();
+scene.add(congestionOverlay.object);
 let heatmapOn = false;
+/** `performance.now()` of the last overlay refresh, for the 6 Hz throttle. */
+let lastHeatmapRefreshAt = 0;
+const HEATMAP_REFRESH_INTERVAL_MS = 1000 / 6;
 let latestMetrics: Metrics | null = null;
 let completedTripCount = 0;
 let completedTripTimeSum = 0;
@@ -159,6 +172,12 @@ const panel = new Panel(document.body, {
     completedTripTimeSum = 0;
     latestMetrics = null;
     client?.reset();
+    // Reset throws the sim back to empty, so anything accumulated over the
+    // old run no longer means anything -- hide the overlay and start the
+    // field over.
+    heatmapOn = false;
+    congestionOverlay.hide();
+    congestionField?.reset();
   },
   onToggleHeatmap: () => toggleHeatmap(),
 });
@@ -181,10 +200,41 @@ function setSpeed(next: PlaybackSpeed): void {
   renderPanel();
 }
 
+/** Current `heatmapGate` verdict, from live sim/field state. */
+function currentHeatmapGate() {
+  return heatmapGate({
+    simTime: client?.simTime ?? 0,
+    samples: congestionField?.sampleCount() ?? 0,
+  });
+}
+
 function toggleHeatmap(): void {
-  heatmapOn = !heatmapOn;
-  heatmapView?.setEnabled(heatmapOn);
-  renderPanel();
+  const decision = heatmapToggle({
+    visible: heatmapOn,
+    simTime: client?.simTime ?? 0,
+    samples: congestionField?.sampleCount() ?? 0,
+  });
+
+  switch (decision.kind) {
+    case 'hide':
+      heatmapOn = false;
+      congestionOverlay.hide();
+      renderPanel();
+      return;
+    case 'reject':
+      panelMessage = decision.reason;
+      renderPanel();
+      return;
+    case 'show':
+      if (!congestionField) return; // nothing accumulated yet (shouldn't happen if the gate said ready)
+      // Show immediately from the current field rather than waiting for the
+      // next stats message -- the warm-up already happened while it was off.
+      congestionOverlay.show(congestionField.build());
+      lastHeatmapRefreshAt = performance.now();
+      heatmapOn = true;
+      renderPanel();
+      return;
+  }
 }
 
 /** Builds the HUD's rolled-up metrics view from the latest `Metrics` message, if any. */
@@ -234,6 +284,8 @@ function renderPanel(): void {
     return { id, label: preset?.label ?? id };
   }).filter((p) => presetsById.has(p.id));
 
+  const heatmapGateResult = currentHeatmapGate();
+
   const state: PanelState = {
     selection: selectionInfo,
     options,
@@ -246,6 +298,8 @@ function renderPanel(): void {
     presetId: currentPreset?.id ?? null,
     speed,
     heatmapOn,
+    heatmapReady: heatmapGateResult.ready,
+    heatmapHint: heatmapGateResult.ready ? null : heatmapGateResult.reason,
     attribution,
     metrics: metricsSummary(),
   };
@@ -268,7 +322,6 @@ function applySelection(optionId: string): void {
       layoutState.selectEdgeOption(edge.id, optionId);
       const network = compileScenario(layoutState.scenario);
       networkView.rebuild(layoutState.scenario, network, { edges: [edge.id], nodes: [edge.from, edge.to] });
-      heatmapView?.rebind();
     } catch (err: unknown) {
       layoutState.selectEdgeOption(edge.id, previous);
       panelMessage = err instanceof Error ? err.message : String(err);
@@ -282,7 +335,6 @@ function applySelection(optionId: string): void {
       layoutState.selectNodeOption(node.id, optionId);
       const network = compileScenario(layoutState.scenario);
       networkView.rebuild(layoutState.scenario, network, { edges: [], nodes: [node.id] });
-      heatmapView?.rebind();
     } catch (err: unknown) {
       layoutState.selectNodeOption(node.id, previous);
       panelMessage = err instanceof Error ? err.message : String(err);
@@ -302,7 +354,6 @@ function revertAll(): void {
     edges: layoutState.scenario.edges.map((e) => e.id),
     nodes: layoutState.scenario.nodes.map((n) => n.id),
   });
-  heatmapView?.rebind();
   renderPanel();
 }
 
@@ -316,6 +367,22 @@ function swapSimNetwork(network: CompiledNetwork): void {
   carsView = createCarsView(lookup);
   carsView.setHeadlights(lightingRig.headlights);
   scene.add(carsView.object);
+}
+
+/**
+ * (Re)builds the congestion field for a freshly-loaded network, and hides
+ * the overlay if it's on screen -- a layout/preset change means the sim is
+ * about to restart from empty, and the new compile reassigns every path's
+ * `index`, so neither the old field's accumulated EWMA (keyed by the
+ * previous compile's indices) nor anything drawn from it is valid for what's
+ * about to run. Needs `loadedScenario` for `meta.bounds`; a no-op before a
+ * scenario has loaded.
+ */
+function recreateCongestionField(network: CompiledNetwork): void {
+  if (!loadedScenario) return;
+  congestionField = createCongestionField(network, loadedScenario.meta.bounds, { hotAt: theme.heatmap.hotAt });
+  heatmapOn = false;
+  congestionOverlay.hide();
 }
 
 async function runOrPause(): Promise<void> {
@@ -336,6 +403,10 @@ async function runOrPause(): Promise<void> {
 
   const action = decideRunAction(layoutState.hash(), lastRunHash, currentPreset?.id ?? null, lastRunPresetId);
   if (action === 'resume') {
+    // The heatmap is live now, so resuming doesn't invalidate it the way a
+    // paused snapshot used to be invalidated by new sim state moving
+    // underneath it -- leave it exactly as it was (on or off) and let
+    // `onStats` keep refreshing it.
     client.run();
     renderPanel();
     return;
@@ -343,7 +414,12 @@ async function runOrPause(): Promise<void> {
 
   // 'compile-load-run': the layout or the preset changed since the last run
   // (or there was no last run) -> compile, load, run, restart from empty on
-  // the same seed. See CLAUDE.md's "Run semantics" paragraph.
+  // the same seed. See CLAUDE.md's "Run semantics" paragraph. This is also
+  // the one place a *new* compiled network gets loaded into the engine after
+  // startup, so it is where `congestionField` has to be rebuilt too: path
+  // indices are reassigned on every compile, and an old `heatSum` keyed by
+  // the previous network's indices would silently misattribute heat to the
+  // wrong roads once the new network is running.
   if (!currentPreset) return;
   runInFlight = true;
   try {
@@ -356,8 +432,8 @@ async function runOrPause(): Promise<void> {
     client.setWarmupTarget(samePreset && client.simTime > 0 ? client.simTime : null);
 
     const network = compileScenario(layoutState.scenario);
-    currentNetwork = network;
     swapSimNetwork(network);
+    recreateCongestionField(network);
     completedTripCount = 0;
     completedTripTimeSum = 0;
     latestMetrics = null;
@@ -503,7 +579,6 @@ subscribeTheme((change) => {
           edges: layoutState.scenario.edges.map((e) => e.id),
           nodes: layoutState.scenario.nodes.map((n) => n.id),
         });
-        heatmapView?.rebind();
       } catch (err: unknown) {
         console.error('theme rebuild failed:', err);
       }
@@ -541,10 +616,6 @@ async function loadScenario(): Promise<void> {
     networkGroup = view.group;
     scene.add(networkGroup);
 
-    heatmapView?.dispose();
-    heatmapView = createHeatmapView(networkGroup);
-    heatmapView.setEnabled(heatmapOn);
-
     let meshCount = 0;
     let lineCount = 0;
     networkGroup.traverse((obj) => {
@@ -581,7 +652,6 @@ async function loadScenario(): Promise<void> {
  * worker failing to start) doesn't also take down the static network view.
  */
 async function startSim(network: CompiledNetwork): Promise<void> {
-  currentNetwork = network;
   presetsById.clear();
   for (const id of PRESET_IDS) {
     const res = await fetch(presetUrl(id));
@@ -596,6 +666,7 @@ async function startSim(network: CompiledNetwork): Promise<void> {
 
   const transport = createTransport(engineKind);
   swapSimNetwork(network);
+  recreateCongestionField(network);
 
   if (client) client.dispose();
   client = new EngineClient({
@@ -605,7 +676,20 @@ async function startSim(network: CompiledNetwork): Promise<void> {
       latestTickAt = performance.now();
     },
     onStats: (_simTime, buf) => {
-      if (heatmapView && currentNetwork) heatmapView.update(buf, currentNetwork);
+      // Accumulation is cheap (congestionField.ts) and runs every tick,
+      // unthrottled, regardless of whether the overlay is on screen -- the
+      // EWMA must see every sample or it isn't tracking the live sim.
+      congestionField?.accumulate(buf);
+
+      // Rebuilding + re-uploading the grid is more work, and the player
+      // can't read faster than ~6 Hz anyway, so throttle *that* by
+      // wall-clock time -- independent of playback speed, so 4x doesn't
+      // quadruple the refresh rate for no visible benefit.
+      if (!heatmapOn || !congestionField) return;
+      const now = performance.now();
+      if (!shouldRefreshHeatmap({ nowMs: now, lastRefreshAtMs: lastHeatmapRefreshAt, intervalMs: HEATMAP_REFRESH_INTERVAL_MS })) return;
+      lastHeatmapRefreshAt = now;
+      congestionOverlay.show(congestionField.build());
     },
     onMetrics: (_simTime, metrics) => {
       latestMetrics = metrics;

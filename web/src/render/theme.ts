@@ -189,6 +189,12 @@ export interface HeatmapTheme {
   green: ThemeRGB;
   yellowAt: number;
   greenAt: number;
+  /** Overlay alpha where congestion is lowest: a faint wash meaning "measured, fine here". */
+  minOpacity: number;
+  /** Overlay alpha at full red, so hot spots pop out of that wash. */
+  maxOpacity: number;
+  /** Local mean congestion score that maps to full red. Absolute on purpose -- see congestionField.ts. */
+  hotAt: number;
 }
 
 export interface Theme {
@@ -352,6 +358,9 @@ export const theme: Theme = {
     green: { r: 0.24, g: 0.66, b: 0.45 },
     yellowAt: 0.4,
     greenAt: 0.7,
+    minOpacity: 0.18,
+    maxOpacity: 0.72,
+    hotAt: 0.65,
   },
 
   shadows: {
