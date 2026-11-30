@@ -105,6 +105,8 @@ export class Sim {
   private completedDelay = 0;
   private nextId = 0;
   private stepCount = 0;
+  /** Running totals over every finished trip since load (for scoring; `takeCompleted` drains). */
+  readonly tripTotals = { count: 0, tti: 0, stoppedSec: 0 };
   private readonly counters = { requested: 0, entered: 0, finished: 0, skipped: 0, parkingFailed: 0, gridlockRemovals: 0 };
 
   /** Seconds stopped before a vehicle is removed as gridlocked. */
@@ -289,6 +291,9 @@ export class Sim {
       g.parked = Math.min(g.capacity, g.parked + 1);
     }
     this.completedDelay += Math.max(0, this.time - t.requestedAt - t.freeFlow);
+    this.tripTotals.count++;
+    this.tripTotals.tti += (this.time - t.requestedAt) / Math.max(t.freeFlow, 1e-6);
+    this.tripTotals.stoppedSec += t.stopped;
     this.completed.push({
       tripTimeSec: this.time - t.requestedAt,
       freeFlowTimeSec: t.freeFlow,

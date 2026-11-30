@@ -6,6 +6,7 @@ Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
 **Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid**, merged to `main` (PR #12).
 **S6 ✅ end to end** (11/30): Dev's compile rule 10 merged; compiled roundabouts at n01/n02/n11/n22 tested in the engine (see S6).
+**Scoring ✅ engine side** on `backend` (11/30): the engine computes scores against a shadow baseline run. It needs Dev's OK on the `shared/messages.ts` additions and his UI (send `baseline`, show the panel).
 Next: re-run S10 on downtown once it's imported.
 
 ---
@@ -46,6 +47,7 @@ seed ─────────────────────────
 | `src/control.ts` | S5 | Intersection control: signal plans, vehicle bodies, the gate (signals, stops, yields, merges, don't block the box; roundabout entries, S6). |
 | `src/sim.ts` | S3 | `Sim` class tying it all together. |
 | `src/stats.ts` | S7 | Per-path stats for the heatmap (speed ratio, occupancy, queue length, flow). |
+| `src/score.ts` | D11 | Scores (PRD §9.2): run summaries and the edited-vs-baseline comparison. |
 | `src/metrics.ts` | S8 | Control delay per node, max queue per path, HCM level-of-service helper. |
 | `src/host.ts` | S7 | `EngineHost`: the §7.6 protocol + real-time loop, with injected post / clock / timer (testable in Node). |
 | `src/worker.ts` | S7 | Web Worker entry: wires `self` to `EngineHost`. This is what the front end loads. |
@@ -289,6 +291,44 @@ Results after the fixes: no overlaps, ring traffic never held, every layout drai
 No gridlock, and everything drains once arrivals stop, even at 35/min. A lone car shows about 4 s of delay: the slow-down to ring speed, which counts as geometric delay.
 
 **Tests (`test/roundabout.test.ts`):** loader accepts the exception and still rejects it elsewhere; exits for a right turn, left turn and U-turn; at 6/15/25 per min: no overlaps, ring cars never held, entries only with a 4 s gap, no gridlock removals; drains at 35/min; semis fit; lone-car delay < 5 s; beats the all-way stop by more than 2× at light demand (LOS A/B on the stop table).
+
+## Scoring (2026-11-30; PRD §9.2, D11 taken over from Dev)
+**Question it answers:** did the player's layout make traffic better than the real one?
+
+**Shadow baseline.** `LoadMessage.baseline` (new, optional) carries the compile of the scenario with every element on "Current". The host builds a second `Sim` from it with the same preset and seed, and steps it in lockstep with the edited run, `skip` included. Every `metrics` message carries `scores` (new, optional `Metrics.scores`). Ticks and stats still come only from the edited run. Without a baseline, every part is 50 and `scores.baseline` is null. A broken baseline posts an `error` prefixed with `baseline:`. Cost: about 2× CPU.
+
+**The formula** (`score.ts`), on running totals since load at the same sim time:
+`part = 50 + 50 · clamp(log2(baseline / edited), −1, 1)` for lower-is-better measures (the ratio flips for higher-is-better). 50 = no change, half as bad = 100, twice as bad = 0. Symmetric and easy to say out loud.
+
+| Score | Part (weight) | Measure | Floor |
+|---|---|---|---|
+| Efficiency | delay (50%) | total vehicle delay incl. on-map and waiting (`Sim.totalDelaySec`) | 0.05 veh-h |
+| | throughput (25%) | trips finished | 5 |
+| | LOS (25%) | share of busy nodes (≥ 20 served) at LOS D or better | 0.05 |
+| Happiness | travelTime (40%) | mean TTI (trip time incl. entry wait ÷ free flow) | 0 |
+| | stopped (40%) | mean stopped s per finished trip | 1 s |
+| | penalties (20%) | 5 × gridlock removals + parking failures + vehicles waiting to enter | 20 |
+
+- Overall = the mean of the two.
+- **Floors** are added to both sides so near-zero values don't swing a part: one gridlock removal against none puts penalties at about 34, not 0.
+- `ready` stays false until both runs have finished 20 trips (about 5 min into morning).
+- `Sim.tripTotals` keeps running TTI and stopped totals, because `takeCompleted()` drains.
+- No bike/transit bonus: the engine never sees those lanes. The UI can add one.
+
+**Results (test grid, tuned morning, 30 min, seeds 1–3):**
+
+| Edit | Delay change | Efficiency | Happiness | Overall |
+|---|---|---|---|---|
+| none | 0% | 50 | 50 | 50 |
+| n01 roundabout | −33% | 65 | 79 | 72 |
+| e1b left-turn lane | −22% | 59 | 68 | 63 |
+| n22 roundabout | −12% | 55 | 59 | 57 |
+| eF3 left-turn lane | +2% (mixed) | 49 | 50 | 50 |
+| **n02 protected left (the trap)** | **+18%** | **43** | **39** | **41** |
+
+Throughput barely moves: the grid is demand-limited, so nearly everyone finishes either way. Delay and stopped time carry the score. `trap.ts` now prints E/H/O per edit.
+
+**Tests (`test/score.test.ts`):** the math (50 when equal, 0/100 at 2×, clamping, floors, `ready`); the unedited layout scores exactly 50; the n02 trap scores below 45 overall, and e1b above 55 and the n01 roundabout above 60 in efficiency, in every seed; the host steps both runs together, scores without a baseline, reports a broken baseline as an error, and is deterministic.
 
 ## Lanes (decision, 2026-11-23)
 - Each lane is its own path, so a vehicle's lane is just its path. **No mid-block lane changes** (PRD §1/§8.3).

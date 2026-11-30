@@ -11,6 +11,9 @@
  * it against the unedited layout with the *same seeds*: the fair before/after
  * comparison the app is built around.
  *
+ * Each row also shows the seed-averaged scores (`engine/src/score.ts`, 50 = no
+ * change): E efficiency, H happiness, O overall.
+ *
  * Ranked by change in total vehicle delay (`Sim.totalDelaySec`, which counts
  * vehicles still on the map or waiting to enter, so an edit can't look good by
  * leaving traffic stuck). An **added-lane trap** is a capacity-adding edit
@@ -26,7 +29,9 @@ import type { Scenario } from '@shared/scenario.js';
 import { compileScenario } from '@web/compile/index.js';
 import { levelOfService } from '../src/metrics.js';
 import { loadNetwork, type Network } from '../src/network.js';
+import { scoreRuns, summarize } from '../src/score.js';
 import { Sim } from '../src/sim.js';
+import type { RunSummary } from '@shared/messages.js';
 
 function arg(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -53,6 +58,7 @@ interface Outcome {
   delay: number;
   finished: number;
   nodes: Record<string, { delay: number; served: number; control: string }>;
+  summary: RunSummary;
 }
 
 function run(net: Network, seed: number): Outcome {
@@ -61,7 +67,7 @@ function run(net: Network, seed: number): Outcome {
   const m = sim.metrics.nodes();
   const nodes: Outcome['nodes'] = {};
   for (const n of net.nodes.values()) nodes[n.id] = { delay: m[n.id]!.avgControlDelaySec, served: m[n.id]!.carsServed, control: n.control };
-  return { delay: sim.totalDelaySec(), finished: sim.counts().finished, nodes };
+  return { delay: sim.totalDelaySec(), finished: sim.counts().finished, nodes, summary: summarize(sim) };
 }
 
 export interface Edit {
@@ -99,7 +105,7 @@ const baseDelay = avg(baseline.map((b) => b.delay));
 console.log(`${preset.label} on ${base.meta.id}, seeds ${seeds.join(',')}, ${minutes} min`);
 console.log(`Baseline: total delay ${(baseDelay / 3600).toFixed(1)} vehicle-hours, ${avg(baseline.map((b) => b.finished)).toFixed(0)} trips finished\n`);
 
-interface Row { edit: Edit; deltaPct: number[]; finishedDelta: number; worstNode: string }
+interface Row { edit: Edit; deltaPct: number[]; finishedDelta: number; worstNode: string; score: string }
 const rows: Row[] = [];
 for (const edit of edits(base).filter((e) => kinds.length === 0 || kinds.includes(e.kind))) {
   const variant = structuredClone(base);
@@ -123,13 +129,15 @@ for (const edit of edits(base).filter((e) => kinds.length === 0 || kinds.include
   const bNode = baseline[0]!.nodes[worstNode]!;
   const vNode = results[0]!.nodes[worstNode]!;
   const losShift = `${worstNode} ${levelOfService(avg(baseline.map((b) => b.nodes[worstNode]!.delay)), bNode.control)}→${levelOfService(avg(results.map((r) => r.nodes[worstNode]!.delay)), vNode.control)}`;
-  rows.push({ edit, deltaPct, finishedDelta: avg(results.map((r) => r.finished)) - avg(baseline.map((b) => b.finished)), worstNode: losShift });
+  const sc = results.map((r, i) => scoreRuns(r.summary, baseline[i]!.summary));
+  const score = `E${avg(sc.map((x) => x.efficiency)).toFixed(0)} H${avg(sc.map((x) => x.happiness)).toFixed(0)} O${avg(sc.map((x) => x.overall)).toFixed(0)}`;
+  rows.push({ edit, score, deltaPct, finishedDelta: avg(results.map((r) => r.finished)) - avg(baseline.map((b) => b.finished)), worstNode: losShift });
 }
 
 const fmt = (r: Row) => {
   const always = r.deltaPct.every((d) => d > MIN_SEED_GAIN_PCT) ? 'worse every seed' : r.deltaPct.every((d) => d < -MIN_SEED_GAIN_PCT) ? 'better every seed' : 'mixed';
   return `  ${(r.edit.element + ' ' + r.edit.name).padEnd(28)} ${r.edit.kind.padEnd(20)} ${(avg(r.deltaPct) >= 0 ? '+' : '') + avg(r.deltaPct).toFixed(1)}% delay ` +
-    `(${r.deltaPct.map((d) => d.toFixed(0)).join('/')})  ${(r.finishedDelta >= 0 ? '+' : '') + r.finishedDelta.toFixed(0)} trips  ${always.padEnd(17)} biggest increase: ${r.worstNode}`;
+    `(${r.deltaPct.map((d) => d.toFixed(0)).join('/')})  score ${r.score.padEnd(12)} ${(r.finishedDelta >= 0 ? '+' : '') + r.finishedDelta.toFixed(0)} trips  ${always.padEnd(17)} biggest increase: ${r.worstNode}`;
 };
 
 rows.sort((a, b) => avg(b.deltaPct) - avg(a.deltaPct));
