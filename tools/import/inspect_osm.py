@@ -53,6 +53,36 @@ CLASS_MAP = {
 
 FRONTAGE_NAME = re.compile(r"\b(service road|frontage|access road)\b", re.I)
 
+# Geometric frontage rule. Downtown Dallas tags nothing `frontage_road=yes`,
+# so a frontage road can only be recognised by running one-way, close to, and
+# parallel to a motorway mainline. Dev chose this over a hand list on
+# 2026-11-30 because it also yields `branch.side` for the merge/diverge nodes
+# and survives the study area being trimmed.
+# 80 m, chosen from the measured distribution rather than from intuition.
+# Parallel one-way sections against the nearest motorway mainline fall into
+# two clumps with an **empty 40-60 m band** between them and the noise:
+#
+#   0- 40 m  22 sections  Woodall Rodgers service roads (McKinney, Broom,
+#                         Griffin West) -- tight frontage
+#   40- 60 m  0 sections  <- the gap
+#   60- 80 m  2 sections  Canton St and Cadiz St, further out because the
+#                         I-30 corridor is wider than Woodall Rodgers
+#   80-100 m  3 sections  Bryan, Ross, Pearl, Olive -- ordinary downtown
+#  100-250 m 16 sections  streets that merely happen to run parallel
+#
+# So 80 m takes both genuine frontage families and stops before the ordinary
+# grid. 60 m (the first guess) silently dropped Canton and Cadiz -- the very
+# roads PRD §11 step 1 names.
+#
+# Calibrated on one map, so treat it as a default an override can beat, not a
+# constant of nature.
+FRONTAGE_MAX_DIST_M = 80.0
+# |cos(angle)| between the section and the mainline beside it. 0.85 is about
+# 32 degrees -- loose enough for a frontage road easing around a curve, tight
+# enough to reject the cross streets, which meet the freeway near 90 degrees
+# and so sit near 0.
+FRONTAGE_MIN_PARALLEL = 0.85
+
 
 def h(title: str) -> None:
     print()
@@ -102,6 +132,95 @@ def report_graph(ox, path: Path, label: str):
     g = ox.load_graphml(path)
     print(f"{label:14} {g.number_of_nodes():5d} nodes  {g.number_of_edges():5d} directed edges")
     return g
+
+
+def report_frontage(g, pts, to_local) -> None:
+    """
+    Tries the geometric frontage rule against the pulled mainlines and prints
+    which streets it picks, so the rule can be eyeballed before the converter
+    depends on it. Downtown's frontage pair is Canton St (north of I-30) and
+    Cadiz St (south) -- if those two are not in the output, the rule is wrong.
+    """
+    fw_path = CACHE / "freeways.geojson"
+    if not fw_path.exists():
+        print("  freeways.geojson MISSING -- run pull_osm.py again")
+        return
+
+    from shapely.geometry import LineString, shape
+
+    gj = json.loads(fw_path.read_text())
+    mains = []
+    for f in gj.get("features", []):
+        if f["properties"].get("highway") != "motorway":
+            continue
+        geom = shape(f["geometry"])
+        parts = [geom] if geom.geom_type == "LineString" else list(geom.geoms)
+        for part in parts:
+            mains.append(LineString([to_local(x, y) for x, y in part.coords]))
+    print(f"  motorway mainline pieces: {len(mains)}")
+    if not mains:
+        print("  !! no mainline -- the rule cannot run")
+        return
+
+    def mainline_dir(pt):
+        """Unit direction of the nearest mainline, at the point nearest `pt`."""
+        best, best_d = None, float("inf")
+        for m in mains:
+            d = m.distance(pt)
+            if d < best_d:
+                best, best_d = m, d
+        s_along = best.project(pt)
+        a = best.interpolate(max(0.0, s_along - 15.0))
+        b = best.interpolate(min(best.length, s_along + 15.0))
+        vx, vy = b.x - a.x, b.y - a.y
+        n = math.hypot(vx, vy)
+        return (vx / n, vy / n) if n > 0 else (1.0, 0.0), best_d
+
+    hits = defaultdict(lambda: [0, set()])
+    checked = 0
+    seen = set()
+    for u, v, data in g.edges(data=True):
+        key = tuple(sorted((u, v)))
+        if key in seen:
+            continue
+        seen.add(key)
+        hw = first(data.get("highway"), "")
+        if hw in ("motorway_link",):
+            continue  # ramps are already their own class
+        oneway = str(data.get("oneway", "")).lower() in ("true", "yes")
+        if not oneway:
+            continue  # a frontage road is one-way by construction
+        checked += 1
+
+        geom = data.get("geometry")
+        if geom is not None:
+            coords = [to_local(x, y) for x, y in geom.coords]
+        else:
+            coords = [pts[u], pts[v]]
+        if len(coords) < 2:
+            continue
+        line = LineString(coords)
+        mid = line.interpolate(0.5, normalized=True)
+        direction, dist = mainline_dir(mid)
+
+        ex, ey = coords[-1][0] - coords[0][0], coords[-1][1] - coords[0][1]
+        n = math.hypot(ex, ey)
+        if n == 0:
+            continue
+        parallel = abs((ex / n) * direction[0] + (ey / n) * direction[1])
+
+        if dist <= FRONTAGE_MAX_DIST_M and parallel >= FRONTAGE_MIN_PARALLEL:
+            name = first(data.get("name"), "") or "(unnamed)"
+            hits[name][0] += 1
+            hits[name][1].add(round(dist))
+
+    print(f"  one-way sections tested: {checked}")
+    print(f"  classified frontage:     {sum(n for n, _ in hits.values())} sections, {len(hits)} streets")
+    for name, (n, dists) in sorted(hits.items(), key=lambda x: -x[1][0]):
+        ds = ", ".join(str(d) for d in sorted(dists))
+        print(f"    {n:3d}  {name[:40]:42} {ds} m from mainline")
+    if not hits:
+        print("    !! nothing matched -- the thresholds or the mainline pull are wrong")
 
 
 def main() -> int:
@@ -273,6 +392,9 @@ def main() -> int:
     print(f"  of those, BOTH signalled  {len(sig_pairs)}  <-- would fuse a diamond; must be excluded")
     for a, b, d in sig_pairs[:10]:
         print(f"    {a} <-> {b}  {d:.1f} m")
+
+    h("Frontage-road rule (geometric) -- PRD 11 step 6")
+    report_frontage(g, pts, to_local)
 
     h("Points and scenery")
     for name, needed in (

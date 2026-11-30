@@ -16,6 +16,8 @@ Everything lands in `tools/import/cache/` (gitignored):
     buildings.geojson    building footprints (for scenery + parking capacity)
     parking.geojson      amenity=parking
     parks.geojson        leisure=park and friends
+    freeways.geojson     motorway mainlines -- scenery, and the reference the
+                         frontage-road rule measures against
     restrictions.json    type=restriction relations, raw Overpass JSON
     meta.json            what was pulled, when, from which endpoint
 
@@ -79,6 +81,20 @@ DRIVE_FILTER = (
     '["area"!~"yes"]'
     '["motor_vehicle"!~"no"]["motorcar"!~"no"]'
 )
+
+# The motorway mainlines are excluded from the *drivable* pull (PRD §11 step 2
+# sends them to scenery, they are not simulated road) but they still have to be
+# fetched, for two reasons: `scenery.freeways` is part of the scenario format
+# (PRD §7.2), and the mainline centreline is the reference the frontage-road
+# rule measures against -- downtown Dallas tags no road `frontage_road=yes`, so
+# Canton St and Cadiz St can only be recognised as frontage by being one-way and
+# running parallel and close to I-30.
+#
+# Pulled from a *buffered* polygon so the mainline runs past the study area on
+# both sides. Without the overhang, a frontage edge near the east or west
+# boundary would have no mainline alongside it to be parallel to, and would be
+# misclassified as an ordinary street.
+FREEWAY_BUFFER_DEG = 0.004  # ~400 m
 
 FEATURE_TAGS = {
     "buildings": {"building": True},
@@ -288,6 +304,31 @@ def main() -> int:
         keep.to_file(out, driver="GeoJSON")
         print(f"  {len(gdf)} features")
         meta[name] = {"features": len(gdf)}
+
+    fw_path = CACHE / "freeways.geojson"
+    if args.force or not fw_path.exists():
+        print("pulling freeway mainlines (scenery)...", flush=True)
+        try:
+            fw = ox.features_from_polygon(
+                poly.buffer(FREEWAY_BUFFER_DEG),
+                tags={"highway": ["motorway", "motorway_link"]},
+            )
+            # Keep the linework only; motorway areas and junction nodes are noise
+            # for both a scenery ribbon and a parallel-distance test.
+            fw = fw[fw.geometry.geom_type.isin(["LineString", "MultiLineString"])]
+            keep = fw.copy()
+            for col in keep.columns:
+                if col != "geometry":
+                    keep[col] = keep[col].map(_clean_tag)
+            keep.to_file(fw_path, driver="GeoJSON")
+            mains = int((keep.get("highway") == "motorway").sum()) if "highway" in keep else 0
+            print(f"  {len(keep)} ways ({mains} mainline)", flush=True)
+            meta["freeways"] = {"ways": len(keep), "mainline": mains}
+        except Exception as exc:  # noqa: BLE001
+            print(f"  !! freeways failed: {exc}", flush=True)
+            meta["freeways"] = {"error": str(exc)}
+    else:
+        print(f"{fw_path.name} cached; skipping")
 
     rest_path = CACHE / "restrictions.json"
     if args.force or not rest_path.exists():
