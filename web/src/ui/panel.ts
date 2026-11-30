@@ -60,6 +60,10 @@ export interface PanelState {
   presetId: string | null;
   speed: PlaybackSpeed;
   heatmapOn: boolean;
+  /** Whether `heatmapGate` currently allows opening the heatmap. */
+  heatmapReady: boolean;
+  /** The gate's reason when not ready, so the button teaches the rule instead of silently doing nothing. */
+  heatmapHint: string | null;
   /** `scenario.meta.attribution`, or null if the scenario doesn't carry one. */
   attribution: string | null;
   metrics: PanelMetrics | null;
@@ -252,7 +256,20 @@ export class Panel {
     this.speedEl.appendChild(speedRow);
 
     // --- Heatmap toggle + clock -----------------------------------------
-    this.heatmapButton.textContent = state.heatmapOn ? 'Heatmap: on' : 'Heatmap: off';
+    // Turning it off is always allowed (it's already open); opening it is
+    // gated by `heatmapGate` (CLAUDE.md / congestionField.ts: it's a paused
+    // accumulated snapshot, not a live view). When not ready, the button's
+    // own label carries the reason, so a click that would do nothing never
+    // happens in the first place -- the player learns the rule from the
+    // button, not from an unresponsive click.
+    this.heatmapButton.disabled = !state.heatmapOn && !state.heatmapReady;
+    const lowerFirst = (s: string): string => (s.length > 0 ? s[0]!.toLowerCase() + s.slice(1) : s);
+    this.heatmapButton.textContent = state.heatmapOn
+      ? 'Heatmap: on'
+      : state.heatmapReady
+        ? 'Heatmap: off'
+        : `Heatmap: ${lowerFirst(state.heatmapHint ?? 'not ready')}`;
+    this.heatmapButton.title = !state.heatmapOn && state.heatmapHint ? state.heatmapHint : '';
     this.heatmapButton.classList.toggle('panel-option-selected', state.heatmapOn);
     this.clockEl.textContent = `t = ${formatSimClock(state.simTime)}  cars = ${state.carCount}`;
 

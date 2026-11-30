@@ -130,7 +130,7 @@ _Test grid only. Downtown is step 8._
 **Done when:** the **test grid** runs the morning preset with Sashank's engine, cars stop at signals, and edits work.
 
 ## 10. Heatmap + HUD
-- [x] Per-lane color from `stats`, blended through the three stops. **An empty lane is not a fast lane:** `engine/src/stats.ts` reports `speedRatio = 1` for a path with no cars, so the heatmap keys "no data" off `occupancy`, not speed. Without that the whole map paints green at night and before warm-up.
+- [x] ~~Per-lane color from `stats`, blended through the three stops.~~ **Superseded 2026-11-29 by the accumulated congestion field — see P2 below.** The per-lane tint (`heatmapView.ts`) is deleted; `heatmap.ts`'s three stops live on as the shader's ramp. The warning it carried still applies and is still honoured: **an empty lane is not a fast lane** — `engine/src/stats.ts` reports `speedRatio = 1` for a path with no cars, so congestion is gated on `occupancy`, not speed. Without that the whole map paints green at night and before warm-up.
 - [x] HUD: preset picker, Run/Pause, speed 1×/2×/4× (the contract allows 2× and it's the same code), Skip 5 min, Reset, Revert all, heatmap toggle, sim clock, metrics counts, attribution from `scenario.meta.attribution` rather than hardcoded.
 - [x] **A preset change counts as a layout change** for Run semantics — otherwise switching morning → night would resume the morning run under a night label. `decideRunAction` now takes both.
 - [x] Heatmap materials are per-mesh clones created once and mutated in place; the shared singletons in `materials.ts` are never touched. Base materials are captured at bind time, not lazily, so a lane that is selected when the first `stats` lands doesn't get its highlight clone recorded as its base.
@@ -262,7 +262,76 @@ Needs measuring first: `skip` runs without emitting ticks, but 900 s is 9,000
 steps at ~1,000 cars — confirm that is a short pause, not a hang, before
 wiring it to a button.
 
-### P2. The heatmap doesn't show anything readable or valuable
+### P2. The heatmap doesn't show anything readable or valuable — **FIXED 2026-11-29**
+
+Replaced wholesale rather than re-tuned. The old per-lane tint (`heatmapView.ts`,
+now deleted) coloured instantaneous `speedRatio` on a 3.5 m ribbon; all four
+candidate causes below were real, and three of them are structural rather than
+cosmetic.
+
+**What it is now:** one ground-plane overlay (`render/congestionOverlay.ts`)
+carrying the whole network's congestion as an RGBA `DataTexture`, with the
+green/yellow/red ramp evaluated per-pixel in a GLSL `ShaderMaterial` — the
+first custom shader in the repo, which PRD §7 asks for. The field itself
+(`render/congestionField.ts`, pure, no Three.js) deposits a per-point score
+onto an 8 m grid, Gaussian-blurs it (~28 m), and divides by the *same-kernel*
+blurred road density so the result is a local **mean**, not a picture of road
+density. Blobs spill past the road edges and merge, which is what makes it
+readable from altitude.
+
+**Live, not a paused snapshot** (Dev's call, 2026-11-29 — the first cut gated
+it behind 120 s + pause). Updates at ~6 Hz wall-clock, throttled independently
+of playback speed; accumulation itself sees every tick. A 20 s warm-up gate
+remains (`ui/heatmapGate.ts`) because the average needs a few half-lives to
+mean anything.
+
+Four things that mattered, in the order they were found:
+
+1. **It coloured the wrong quantity.** Now
+   `max(occupancy × (1 − speedRatio), queue intensity)`: "full of cars *and*
+   slow", or "a standing queue". A busy free-flowing lane scores 0, and so
+   does one car at a red on an empty lane.
+2. **It was instantaneous.** Now a per-cell exponential moving average with a
+   25 s half-life — responsive enough to watch a jam form, smooth enough not
+   to flicker. Seeded from the first tick, or the map stays dark for the first
+   half-minute of every run.
+3. **Intersections read green while their approaches read red.** A lane
+   stopped at a red light has a long queue, but the junction it feeds is
+   *empty* — the cars are all behind the line, so its connectors score ~0.
+   Fixed two ways: a lane's queue is deposited only over the last
+   `queueLengthM` of its length (where the queue physically is, i.e. against
+   the junction), and each node's connectors inherit the worst of their own
+   score and their approach lanes' end-of-lane score.
+4. **Calibration can only be done against the real engine.** Two successive
+   miscalibrations shipped green unit tests and a useless map:
+   - `hotAt` of 0.35 clamped morning's **median** covered cell to full red.
+     64% of the map above 0.5 — everywhere red, so nowhere stood out.
+   - A flat 1.0 for any point inside a queue made **night** cover 20% hot area
+     against morning rush's 21%, i.e. the map could not tell a quiet night
+     from rush hour. Queue intensity is now scaled by queue length
+     (`queueFullM`, 60 m ≈ ten cars), so a couple of cars at a red is not a
+     jam.
+   Current measured spread over 300 sim seconds on the test grid: morning
+   7.6% hot area (max 0.94), night 1.7% (max 0.68), afternoon 0% (max 0.18).
+   Pinned by `web/test/render/heatmapStats.test.ts`, which drives the real
+   engine.
+
+**Lesson, and it is the same one the vehicle models taught:** the first version
+of that calibration test was **vacuous** — it compared morning against
+*afternoon*, which is so light it stays cool even when the field is badly
+broken, and so passed against both known-bad implementations. Mutation testing
+is what caught it; the fix was to compare against *night*, the preset that
+actually carries traffic. A test that has never been seen to fail is not
+evidence.
+
+**Performance:** `build()` was 1.11 ms on the test grid's 79×52 grid, now
+0.24 ms — the two blurs of the static road-density grid are hoisted into the
+constructor, since `weightGrid` never changes. That matters at downtown scale,
+where the grid is ~15× the cells and the old cost would have hitched a frame
+on every update.
+
+**Original diagnosis, kept for the record:**
+
 **Symptom:** it technically works (colours come from real `stats`) but reading
 congestion off it is hard and it doesn't earn its place.
 
