@@ -29,10 +29,17 @@ tools/import/.venv/bin/python tools/import/pull_osm.py
 
 # 2. see what the data actually contains, field by field
 tools/import/.venv/bin/python tools/import/inspect_osm.py
+
+# 3. convert the cache into a scenario (no network access)
+tools/import/.venv/bin/python tools/import/import_osm.py
 ```
 
-Step 3, `import_osm.py` (cache → `data/scenarios/downtown-dallas.scenario.json`),
-is not written yet.
+Then compile it, which is also how you validate it:
+
+```sh
+npm run compile -- data/scenarios/downtown-dallas.scenario.json \
+                   data/compiled/downtown-dallas.compiled.json
+```
 
 ### `pull_osm.py`
 
@@ -46,6 +53,7 @@ PRD §11 step 2 and nothing else. Writes `cache/`:
 | `parking.geojson` | `amenity=parking` |
 | `parks.geojson` | parks and green space |
 | `restrictions.json` | `type=restriction` relations, raw Overpass JSON |
+| `freeways.geojson` | motorway mainlines — scenery, and the reference the frontage rule measures against |
 | `meta.json` | when, from where, with which filter |
 
 Re-running skips anything already cached; `--force` re-fetches. `--raw` also
@@ -91,6 +99,55 @@ than assumptions — how often `lanes` is missing, whether any node has more
 than four approaches, whether the diamond interchange's two signals are close
 enough that consolidation would illegally fuse them (§11 step 4).
 
+### `import_osm.py`
+
+PRD §11 steps 3–10. Reads only `cache/`, never the network, and writes exactly
+one file. Deterministic: same cache in, byte-identical JSON out.
+
+Current output, for comparison when something changes:
+
+```
+372 nodes, 562 edges, 220 points (120 parking), 1.0 MB
+classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
+kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
+estimated lanes on 164/562 edges, speed limit on 509/562
+compile   1565 lanes, 3101 connectors — 11 validation errors
+```
+
+**This pass emits only each element's `current` option**, so the map renders
+and compiles but nothing is editable yet. The option catalog (§7.3) is the
+next pass, and `overrides.json` plus §11 step 13's reachability validation the
+one after.
+
+Four decisions in here are not what a first read of §11 would suggest, and
+each is explained at length at the point it happens:
+
+- **merge/diverge is "a ramp meets a non-ramp", not "a ramp meets the
+  frontage road"** (§11 step 6). Downtown's 19 ramps land on 11 ordinary
+  downtown streets, so the literal rule would produce no merge/diverge nodes
+  at all. `branch.side` is still geometric.
+- **An uncontrolled junction becomes `allStop`, not `none`** (§11 step 8).
+  `none` on a 4-way of equal streets is a crash site with no right-of-way rule
+  at all. `none` is kept for degree-2 nodes, where there is no junction to
+  control.
+- **`turn:lanes` is read but not emitted as `Lane.turns`.** The tag describes
+  the approach to one specific junction while a simplified edge spans several,
+  and a pin that disagrees with the movements that actually exist makes the
+  lane a dead end rather than being ignored. That alone was 9 of the first
+  run's 42 validation errors. The compile step assigns turns from geometry and
+  does it better.
+- **A `noTurn` that would strand an edge is dropped.** A scenario
+  `Restriction` has no direction, so the compile step bans the movement for
+  every approach of the named edge; one OSM relation banning the only left
+  turn into a one-way street made that street unreachable.
+
+Mid-block chains are dissolved beyond what OSMnx's simplification does, since
+OSMnx stops wherever way *tags* change and the scenario format has no node
+kind for "mid-block" — the nearest, `intersection`, carries a 12 m setback and
+a control. A chain is only joined where traffic can genuinely flow straight
+through; the seven degree-2 nodes that survive are real one-way/two-way
+transitions, and they are emitted uncontrolled and locked.
+
 ## Area
 
 `area.py` holds the study polygon and the projection origin. Dev approved this
@@ -113,6 +170,13 @@ rest of the codebase.
 counts, controls, deleted edges, extra restrictions, lunch zones, option
 tweaks. The converter applies it **last**, so re-running the import never
 loses hand cleanup.
+
+The 11 validation errors left are all the same shape: an interior street that
+can be entered but not left, or whose only exit is a reversal. They come from
+real one-way tagging in OSM, not from the converter, and the fix for each is
+either deleting a stub or flipping a one-way — which is what `overrides.json`
+is for. `web/test/compile/downtown.test.ts` holds that count as a **ratchet**:
+lower it as they go, never raise it.
 
 **Don't hand-edit the scenario or compiled JSON in `data/`.** They are
 generated. Fixes go in `overrides.json`.

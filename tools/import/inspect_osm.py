@@ -16,7 +16,6 @@ Usage:
 
 from __future__ import annotations
 
-import ast
 import json
 import math
 import re
@@ -25,6 +24,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import area
+from tagutil import first, listify, present
 
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "cache"
@@ -88,40 +88,6 @@ def h(title: str) -> None:
     print()
     print(title)
     print("-" * len(title))
-
-
-def listify(v):
-    """
-    GraphML round-trips multi-valued OSM tags as the *string* "['a', 'b']".
-    Returns a flat list of values for either form.
-    """
-    if v is None:
-        return []
-    if isinstance(v, list):
-        return v
-    s = str(v)
-    if s.startswith("[") and s.endswith("]"):
-        try:
-            parsed = ast.literal_eval(s)
-            return list(parsed) if isinstance(parsed, (list, tuple)) else [parsed]
-        except (ValueError, SyntaxError):
-            return [s]
-    return [s]
-
-
-def first(v, default=None):
-    vals = listify(v)
-    return vals[0] if vals else default
-
-
-def present(v) -> bool:
-    """
-    True if an OSM tag value is actually there. Guards against the string
-    "nan", which an older cache (or any GeoDataFrame stringified carelessly)
-    will contain for every absent tag -- it is truthy, and counting it put
-    `capacity` on 129/129 parking features when the real figure was 2.
-    """
-    return v is not None and str(v).strip().lower() not in ("", "nan", "none")
 
 
 def pct(n: int, total: int) -> str:

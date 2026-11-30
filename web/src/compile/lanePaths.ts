@@ -8,7 +8,7 @@ import type { Scenario } from '@shared/scenario.js';
 import { selectedEdgeOption, selectedNodeOption } from '@shared/scenario.js';
 import type { LanePath, LaneDir } from '@shared/network.js';
 
-import { laneCenterlines, nodeSetback } from '@web/geometry/laneLayout.js';
+import { fitSetbacks, laneCenterlines, nodeSetback } from '@web/geometry/laneLayout.js';
 import { polylineLength, round2, trimPolyline } from '@web/geometry/polyline.js';
 
 export interface LanePathsResult {
@@ -37,8 +37,14 @@ export function buildLanePaths(scenario: Scenario): LanePathsResult {
       if (!startNode || !endNode) {
         throw new Error(`edge ${edge.id} references a node not in the scenario`);
       }
-      const setbackStart = nodeSetback(startNode, selectedNodeOption(startNode));
-      const setbackEnd = nodeSetback(endNode, selectedNodeOption(endNode));
+      // Setbacks are measured along the edge's own centerline, not each
+      // lane's offset copy, so one `fitSetbacks` answer covers every lane of
+      // the edge and both directions get the same trim.
+      const [setbackStart, setbackEnd] = fitSetbacks(
+        polylineLength(edge.centerline),
+        nodeSetback(startNode, selectedNodeOption(startNode)),
+        nodeSetback(endNode, selectedNodeOption(endNode)),
+      );
 
       const centerlines = laneCenterlines(edge, option, dir);
       for (const lc of centerlines) {

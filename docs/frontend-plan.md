@@ -184,6 +184,105 @@ flaky, and the converter will need many iterations.
   nothing to catch here — but the check belongs in the converter anyway, since
   the extent may yet be trimmed or re-pulled.
 
+### 8b. Freeway mainlines + the frontage rule — **DONE 2026-11-30**
+
+`scenery.freeways` is required by §7.2 and the pull excluded `motorway`
+entirely, so there was no mainline geometry in the cache at all — and no
+reference for the frontage rule to measure against. `pull_osm.py` now pulls
+motorway mainlines from the polygon buffered by ~400 m (a mainline just
+outside the area still has frontage roads inside it): **297 ways, 88
+mainline**.
+
+**The frontage threshold had to be measured, not guessed.** Parallel one-way
+sections fall into two clumps with an empty band between them:
+
+| Distance to nearest mainline | Sections | What |
+|---|---|---|
+| 0–40 m | 22 | Woodall Rodgers service roads — tight frontage |
+| 40–60 m | **0** | ← the gap |
+| 60–80 m | 2 | Canton St, Cadiz St — the I-30 corridor is wider |
+| 80–100 m | 3 | ordinary downtown streets that happen to run parallel |
+| 100–250 m | 16 | same |
+
+60 m, the first guess, silently dropped **Canton and Cadiz — the two roads
+§11 step 1 names**. 80 m takes both genuine families and stops before the
+grid. Also: **Canton is frontage only along part of its length** (64 m from
+the mainline at its south end, 333 m at its north), so the test has to be
+per-section. The street-level hand list, the alternative Dev declined, would
+have been wrong in both directions.
+
+### 8c. The converter — **DONE 2026-11-30**
+
+`tools/import/import_osm.py`: cache → `data/scenarios/downtown-dallas.scenario.json`.
+§11 steps 3–10, **geometry and classification only** per Dev's scoping — each
+element carries just its `current` option, so the map renders and compiles but
+nothing is editable yet.
+
+```
+372 nodes, 562 edges, 220 points (120 parking), 1.0 MB
+classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
+kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
+compile   1565 lanes, 3101 connectors, 11 validation errors (from 42)
+```
+
+**One real front-end bug fell out of it, and it was ours, not the data's.**
+81 of 562 edges are shorter than the two 12 m intersection setbacks §7.4 rule
+1 prescribes — downtown blocks are routinely 15–20 m — so they compiled to
+**zero-length lane paths**. That is not a cosmetic loss: `turnOf` reads
+headings off the lane ends, a zero-length lane has no heading, so every
+movement through it was classified `uturn`, dropped, and the lane reported as
+a dead end. New `fitSetbacks` in `laneLayout.ts` scales both setbacks
+proportionally so a lane always keeps 6 m, and returns its inputs untouched
+whenever they fit — which is what keeps the golden test-grid compile
+byte-identical. The test grid could never have found this: every edge on it is
+long enough.
+
+**Three spec deviations, all forced by the data.** Each is argued at the point
+it happens in the source, and in `tools/import/README.md`:
+
+1. **merge/diverge is "a ramp meets a non-ramp", not "a ramp meets the
+   frontage road"** (§11 step 6). Downtown's 19 ramps land on **11 ordinary
+   downtown streets** — Live Oak, Magnolia, N Akard, McKinney, Griffin, Broom,
+   Field, Olive, Canton, St Paul, Woodall Rodgers — and essentially never on
+   anything the frontage rule picks. The literal rule would leave the map with
+   no merge/diverge nodes at all. `branch.side` is still geometric, as the step
+   intends, which makes `roadClass: "frontage"` a lane-defaults-and-appearance
+   classification rather than the structural thing §11 assumes.
+2. **An uncontrolled junction becomes `allStop`, not `none`** (§11 step 8).
+   Only 44% of downtown's junctions are signalled, and `none` on a 4-way of
+   equal streets is a crash site with no right-of-way rule at all. `none` is
+   kept for degree-2 nodes, where there is genuinely no junction to control.
+3. **`turn:lanes` is read but never emitted as `Lane.turns`.** The tag
+   describes the approach to one specific junction while a simplified edge
+   spans several. And a pin that disagrees with the movements that exist is
+   not ignored — `assignTurns` treats an empty intersection as covered, so the
+   lane gets no connector. 9 of the first run's 42 errors.
+
+**What took the error count from 42 to 11:** `fitSetbacks` (42→33), dropping
+the turn pins and dropping `noTurn` restrictions that would strand an edge
+(33→11). The remaining 11 are all one shape — an interior street that can be
+entered but not left, or whose only exit is a reversal — which is real OSM
+one-way tagging, not a converter bug, and is 8d's work via `overrides.json`.
+`web/test/compile/downtown.test.ts` holds that count as a **ratchet: lower it,
+never raise it.**
+
+### 8d. Overrides + validation — next
+
+- [ ] `tools/import/overrides.json`, applied **last** so re-running never
+      loses hand cleanup. Lunch zones live here (§11 step 10).
+- [ ] Fix the 11 remaining reachability errors through it; drop the ratchet in
+      `downtown.test.ts` as they go.
+- [ ] Validate before writing, in the converter (§11 step 13), so a broken
+      scenario never reaches `data/`.
+
+### 8e. Option catalog, render, hand over — after 8d
+
+- [ ] The §7.3 option catalog on every unlocked node and edge — the pass that
+      makes downtown actually editable.
+- [ ] Render it and fix what that surfaces (the volume, not the shape, of
+      curves and 5+ way nodes is new).
+- [ ] Hand `downtown-dallas.scenario.json` + compiled to Sashank.
+
 ## 9. Integrate the real engine
 **Mostly absorbed into step 6** — the real worker is already wired and is the default. What's left here is confirming it in the browser and fixing whatever that surfaces.
 - [x] Swap stub → Sashank's worker on the test grid. Done in step 6; `?engine=stub` selects the fallback.

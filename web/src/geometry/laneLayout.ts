@@ -77,3 +77,44 @@ export function nodeSetback(node: Node, selectedOption: NodeOption): number {
   }
   return NODE_SETBACKS[node.kind];
 }
+
+/**
+ * The shortest lane path the compile step is allowed to emit, in meters.
+ *
+ * A zero-length lane has no heading, and `turnOf` reads headings off the lane
+ * ends to classify every movement through a node -- so a zero-length lane
+ * silently turns its movements into `uturn`s, they get dropped, and the lane
+ * ends up with no connectors at all. On the downtown Dallas import that hit
+ * **81 of 562 edges**: downtown blocks are routinely shorter than the 24 m
+ * that two 12 m intersection setbacks eat.
+ */
+export const MIN_LANE_LENGTH = 6;
+
+/**
+ * The two setbacks of one edge, shrunk if they would not both fit.
+ *
+ * PRD §7.4 rule 1 gives the setbacks as fixed per node kind (intersection
+ * 12 m, merge/diverge 8, boundary/rampEnd 0, roundabout radius + 6). That is
+ * right whenever the edge is long enough to pay for them, which on the test
+ * grid it always is. Downtown Dallas has blocks of 15-20 m between junctions,
+ * where the fixed figures would trim the whole lane away.
+ *
+ * When they don't fit, both are scaled by the same factor so the lane keeps
+ * `MIN_LANE_LENGTH` meters -- proportional rather than equal, so an edge that
+ * runs from an intersection to a boundary still has all of its setback at the
+ * intersection end, where the junction actually is. An edge shorter than
+ * `MIN_LANE_LENGTH` gets no setback at all; it is too short to give anything
+ * up, and a stub lane with a usable heading beats no lane.
+ *
+ * Returns the inputs untouched whenever they fit, which is what keeps the
+ * golden test-grid compile byte-identical.
+ */
+export function fitSetbacks(length: number, start: number, end: number): [number, number] {
+  const total = start + end;
+  if (total <= 0) return [start, end];
+  const room = length - MIN_LANE_LENGTH;
+  if (room >= total) return [start, end];
+  if (room <= 0) return [0, 0];
+  const scale = room / total;
+  return [start * scale, end * scale];
+}
