@@ -61,6 +61,31 @@ const BRAKE_COLOR = new Color();
 /** Shared "hidden" matrix for zero-scaling an instance; never mutated. */
 const ZERO_MATRIX = new Matrix4().makeScale(0, 0, 0);
 
+/**
+ * Opts a car `InstancedMesh` out of frustum culling. **Every `InstancedMesh`
+ * in this file must go through here**, for the same reason `headlights.ts`
+ * sets the flag directly.
+ *
+ * Three computes an `InstancedMesh`'s bounding sphere from its *base*
+ * geometry -- a single car sitting at the model origin -- and not from where
+ * the instances actually are. The mesh itself is never moved (instances carry
+ * all the transforms), so that sphere stays a couple of metres wide at the
+ * world origin while the cars are spread across the whole map. Three then
+ * culls the entire mesh the instant that tiny sphere leaves the frustum, and
+ * every car on the map disappears at once.
+ *
+ * Dev hit this by panning the camera down, which is enough to push the world
+ * origin out of view. Headlights stayed visible, because `headlights.ts`
+ * already had the flag and `cars.ts` did not.
+ *
+ * Culling is no loss here anyway: the instances span the entire network, so a
+ * correctly-sized bounding sphere would be on screen essentially always.
+ */
+function noCull<T extends Object3D>(mesh: T): T {
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 /** The glTF material name whose colour is swapped for `theme.cars.brakeColor` while braking/stopped. */
 const BRAKE_LIGHT_MATERIAL = 'lightBack';
 
@@ -168,7 +193,7 @@ export function createCarsView(lookup: ArcTable[], capacity = 2048): CarsView {
   const color = new Color();
 
   function makeBoxMesh(cap: number): InstancedMesh<BoxGeometry, MeshLambertMaterial> {
-    const m = new InstancedMesh(geometry, material, cap);
+    const m = noCull(new InstancedMesh(geometry, material, cap));
     m.count = cap;
     for (let i = 0; i < cap; i++) m.setMatrixAt(i, ZERO_MATRIX);
     m.instanceMatrix.needsUpdate = true;
@@ -185,7 +210,7 @@ export function createCarsView(lookup: ArcTable[], capacity = 2048): CarsView {
     old: InstancedMesh<G, M>,
     cap: number,
   ): InstancedMesh<G, M> {
-    const next = new InstancedMesh(old.geometry, old.material, cap);
+    const next = noCull(new InstancedMesh(old.geometry, old.material, cap));
     next.count = cap;
     for (let i = 0; i < cap; i++) next.setMatrixAt(i, ZERO_MATRIX);
     for (let i = 0; i < old.count; i++) {
@@ -215,7 +240,7 @@ export function createCarsView(lookup: ArcTable[], capacity = 2048): CarsView {
       if (!model) continue;
       const meshes: ModelMesh[] = model.groups.map((group) => {
         const groupMaterial = new MeshLambertMaterial({ color: group.color });
-        const groupMesh = new InstancedMesh(group.geometry, groupMaterial, cap);
+        const groupMesh = noCull(new InstancedMesh(group.geometry, groupMaterial, cap));
         groupMesh.count = cap;
         for (let i = 0; i < cap; i++) groupMesh.setMatrixAt(i, ZERO_MATRIX);
         groupMesh.instanceMatrix.needsUpdate = true;

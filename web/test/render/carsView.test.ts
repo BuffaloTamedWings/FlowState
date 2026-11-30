@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { InstancedMesh, type Object3D } from 'three';
 
 import type { Scenario } from '@shared/scenario.js';
 
@@ -98,5 +99,65 @@ describe('createCarsView', () => {
     // rejection is safe, per the `disposed` guard in cars.ts.
     const view = createCarsView(lookup);
     expect(() => view.dispose()).not.toThrow();
+  });
+});
+
+
+/**
+ * Regression: cars vanished entirely as soon as the camera panned down.
+ *
+ * `InstancedMesh` takes its bounding sphere from the *base* geometry -- one
+ * car at the model origin -- not from where the instances are, and the mesh
+ * object itself never moves because the instances carry every transform. So
+ * Three was culling the whole mesh, and every car with it, the moment that
+ * two-metre sphere at the world origin left the frustum. `headlights.ts` had
+ * already set `frustumCulled = false` for exactly this reason; `cars.ts` had
+ * not, at any of its three `InstancedMesh` creation sites.
+ *
+ * Asserting on the flag rather than on rendering is deliberate: reproducing
+ * the symptom needs a camera, a frustum and a render pass, none of which
+ * exist in Node. The flag is the whole fix, so the flag is what gets pinned.
+ */
+function instancedMeshes(root: Object3D): InstancedMesh[] {
+  const found: InstancedMesh[] = [];
+  root.traverse((o) => {
+    if ((o as InstancedMesh).isInstancedMesh) found.push(o as InstancedMesh);
+  });
+  return found;
+}
+
+function expectNoneCulled(root: Object3D, atLeast: number): void {
+  const meshes = instancedMeshes(root);
+  // Guard against the assertion passing vacuously over an empty list.
+  expect(meshes.length).toBeGreaterThanOrEqual(atLeast);
+  for (const m of meshes) expect(m.frustumCulled).toBe(false);
+}
+
+describe('car instanced meshes opt out of frustum culling', () => {
+  it('box mode: every instanced mesh has frustumCulled false', () => {
+    const view = createCarsView(lookup);
+    expectNoneCulled(view.object, 1);
+    view.dispose();
+  });
+
+  it('stays false after a capacity grow rebuilds the meshes', () => {
+    // `rebuildInstancedMesh` constructs a *new* InstancedMesh, so the flag has
+    // to be reapplied there too -- setting it only at first construction would
+    // leave cars disappearing again the moment traffic outgrew the initial
+    // capacity.
+    const view = createCarsView(lookup, 1);
+    const cars = new Map<number, { vehicleId: number; pathIndex: number; s: number; speed: number; flags: number }>();
+    for (let id = 0; id < 8; id++) {
+      cars.set(id, { vehicleId: id, pathIndex: 0, s: id * 2, speed: 10, flags: 0 });
+    }
+    view.update({ simTime: 1, cars }, null, 1);
+    expectNoneCulled(view.object, 1);
+    view.dispose();
+  });
+
+  it('headlight meshes too', () => {
+    const view = createHeadlightsView(64);
+    expectNoneCulled(view.object, 1);
+    view.dispose();
   });
 });
