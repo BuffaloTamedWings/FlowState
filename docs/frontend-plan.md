@@ -116,10 +116,73 @@ _Test grid only. Downtown is step 8._
 - [ ] `import_osm.py` per PRD §11: area polygon (Historic District core extended south to I-30), OSMnx pull with motorway excluded, projection, simplify/consolidate (never merge diamond signal pairs), clip with boundary/rampEnd nodes, classify, lanes with `estimated`, controls, restrictions (best effort), merge/diverge with `branch.side`, points, parking capacity estimate, option generation, raw `tags`/`osmIds`.
 - [ ] `overrides.json` applied last; lunch zones live there.
 - [ ] Validation before writing (same checks as step 4).
-- [ ] `README.md` with setup (venv, `pip install osmnx shapely pyproj`) and run instructions.
+- [x] `README.md` with setup (venv, `pip install osmnx shapely pyproj`) and run instructions.
 - [ ] Render it; fix problems via overrides; send `downtown-dallas.scenario.json` (+ compiled) to Sashank.
 
 **Done when:** downtown loads, passes validation, compiles, and looks right in the browser.
+
+### 8a. Pull + inspect — **DONE 2026-11-30**
+
+`pull_osm.py` (OSM → `tools/import/cache/`, gitignored) and `inspect_osm.py`
+(report on the cache) are in. `area.py` holds the approved extent — Woodall
+Rodgers south to I-30, Griffin to Harwood, 1368 m × 1803 m — and a **hard-coded**
+projection origin, deliberately not the polygon centre, so trimming the polygon
+later can't shift every coordinate in every compiled network.
+
+The pull and the conversion are separate scripts on purpose: Overpass is slow and
+flaky, and the converter will need many iterations.
+
+**Four traps, all of which would have produced a quietly wrong scenario:**
+
+1. **The drive filter must be a positive whitelist.** OSMnx's own negated
+   "drivable except motorway" form makes Overpass scan every way in the bbox —
+   read-timed-out at 300 s. The positive form returns the same ways in under two
+   minutes.
+2. **OSMnx cannot fetch turn restrictions at all.** It returns nodes and ways;
+   restrictions are *relations*. Without the separate Overpass query the scenario
+   would have silently carried zero restrictions.
+3. **The two Overpass endpoints fail in opposite ways.** `overpass-api.de`
+   refuses the graph query ("at capacity") but answers the relation query in
+   seconds; `overpass.private.coffee` does the reverse. Restrictions try both.
+4. **Stringifying a GeoDataFrame turns absent tags into the string `"nan"`,**
+   which is truthy. That reported `capacity` on 129/129 parking features when the
+   real figure is **2/129**.
+
+### What the data actually says (measured, not assumed)
+
+| | |
+|---|---|
+| Graph | 365 nodes, **585 road sections** (vs the test grid's handful) |
+| Node degree | 157 T, 138 cross, **11 nodes with 5+ approaches** |
+| Curves | **89.7% of sections have >2 geometry points** |
+| `lanes=` | present 70%, **missing 30%** → `estimated.lanes` |
+| `maxspeed=` | present 9.4%, **missing 90.6%** → `estimated.speedLimit` |
+| One-way | 70% — downtown is a one-way grid, so most edges have empty `backward` |
+| Controls | 148 `traffic_signals`; of 306 real junctions only **134 are signalled** |
+| Restrictions | 62 relations, **51 usable** (from+to ways both in the graph) |
+| Parking | 129 lots, `capacity=` on **2** → nearly all need footprint × levels ÷ 30 |
+| Buildings | 321; `levels` on 115, `height` on 104 → the rest estimated |
+| Parks | 78 |
+
+**Implications for the converter, worth deciding before writing it:**
+
+- **The two biggest blind spots the test grid documents are exactly what downtown
+  is made of.** 89.7% curved sections against a grid that is almost all straight
+  2-point edges, and 11 nodes above 4 approaches against a grid with none. The
+  step 4 hard-case fixture covers the shape of these but not the volume.
+- **`estimated` is the common case, not the exception** — 90.6% of speed limits
+  and 30% of lane counts are guesses. Defaults by road class carry the map.
+- **Only 44% of real junctions are signalled**, so the yield/none fallback in
+  §11 step 8 decides the character of most of the network.
+- **`frontage_road=yes` matches nothing here, and no name matches either.** The
+  19 `motorway_link` ramps are found fine, but the frontage roads they feed are
+  not tagged as such in OSM, so `roadClass: "frontage"` and the `merge`/`diverge`
+  nodes with `branch.side` need another rule — probably geometric (a one-way
+  parallel and adjacent to I-30) or a hand list in `overrides.json`.
+- Consolidation looks safe: 9 node pairs within 10 m and **none of them both
+  signalled**, so the §11 step 4 "never merge a diamond's two signals" rule has
+  nothing to catch here — but the check belongs in the converter anyway, since
+  the extent may yet be trimmed or re-pulled.
 
 ## 9. Integrate the real engine
 **Mostly absorbed into step 6** — the real worker is already wired and is the default. What's left here is confirming it in the browser and fixing whatever that surfaces.
