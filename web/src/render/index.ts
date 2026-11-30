@@ -68,5 +68,8 @@ export { createHeadlightsView } from './headlights.js';
 export type { RGB } from './heatmap.js';
 export { speedRatioColor } from './heatmap.js';
 
-export type { HeatmapView } from './heatmapView.js';
-export { applyStatsToHeatmap, createHeatmapView } from './heatmapView.js';
+export type { CongestionField, CongestionFieldOptions, FieldGrid } from './congestionField.js';
+export { congestionScore, createCongestionField } from './congestionField.js';
+
+export type { CongestionOverlay } from './congestionOverlay.js';
+export { createCongestionOverlay, glslRampColor } from './congestionOverlay.js';

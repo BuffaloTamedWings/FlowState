@@ -200,6 +200,9 @@ export function createTuningPanel(options: { toggleKey?: string } = {}): TuningP
   col(heatmap, heatTarget, 'green', 'free flowing');
   num(heatmap, heatTarget, 'yellowAt', 0, 1, 0.01, false, 'slow threshold');
   num(heatmap, heatTarget, 'greenAt', 0, 1, 0.01, false, 'free-flow threshold');
+  num(heatmap, heatTarget, 'minOpacity', 0, 1, 0.01, false, 'wash opacity');
+  num(heatmap, heatTarget, 'maxOpacity', 0, 1, 0.01, false, 'hot-spot opacity');
+  num(heatmap, heatTarget, 'hotAt', 0.05, 1, 0.01, false, 'local mean -> full red');
   heatmap.close();
 
   // --- Export --------------------------------------------------------------

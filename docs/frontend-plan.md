@@ -130,7 +130,7 @@ _Test grid only. Downtown is step 8._
 **Done when:** the **test grid** runs the morning preset with Sashank's engine, cars stop at signals, and edits work.
 
 ## 10. Heatmap + HUD
-- [x] Per-lane color from `stats`, blended through the three stops. **An empty lane is not a fast lane:** `engine/src/stats.ts` reports `speedRatio = 1` for a path with no cars, so the heatmap keys "no data" off `occupancy`, not speed. Without that the whole map paints green at night and before warm-up.
+- [x] ~~Per-lane color from `stats`, blended through the three stops.~~ **Superseded 2026-11-29 by the accumulated congestion field — see P2 below.** The per-lane tint (`heatmapView.ts`) is deleted; `heatmap.ts`'s three stops live on as the shader's ramp. The warning it carried still applies and is still honoured: **an empty lane is not a fast lane** — `engine/src/stats.ts` reports `speedRatio = 1` for a path with no cars, so congestion is gated on `occupancy`, not speed. Without that the whole map paints green at night and before warm-up.
 - [x] HUD: preset picker, Run/Pause, speed 1×/2×/4× (the contract allows 2× and it's the same code), Skip 5 min, Reset, Revert all, heatmap toggle, sim clock, metrics counts, attribution from `scenario.meta.attribution` rather than hardcoded.
 - [x] **A preset change counts as a layout change** for Run semantics — otherwise switching morning → night would resume the morning run under a night label. `decideRunAction` now takes both.
 - [x] Heatmap materials are per-mesh clones created once and mutated in place; the shared singletons in `materials.ts` are never touched. Base materials are captured at bind time, not lazily, so a lane that is selected when the first `stats` lands doesn't get its highlight clone recorded as its base.
@@ -138,7 +138,10 @@ _Test grid only. Downtown is step 8._
 **Done when:** congestion visibly builds and clears in the morning preset **on the test grid**. ✅ **Code done 2026-11-28, 703 tests green — pending Dev's confirmation in the browser. ← MVP complete** (downtown is step 8, after this).
 
 ## 11. Polish (after MVP)
-- [ ] **Per-type vehicle meshes** from `shared/vehicles.ts` (car / box truck / semi), sized by the shared `length`/`width` so they match the gaps the engine leaves. Read the type from tick flag bits 3-4. For long vehicles, place the rear at `s − length`, walking back onto the previous path (invert `next` for predecessors; take *which* predecessor from the previous tick) so trailers follow turns rather than cutting corners.
+- [x] **Per-type vehicle meshes** from `shared/vehicles.ts` (car / box truck / semi), sized by the shared `length`/`width` so they match the gaps the engine leaves. Type read from tick flag bits 3-4. Voxel/low-poly look via vendored **Kenney Car Kit** models (CC0, `web/public/models/`) rather than hand-authored geometry — Dev's call, 2026-11-29. `vehicleModels.ts` loads and normalizes; `cars.ts` draws one `InstancedMesh` per (model, material group) with a box fallback if the GLBs fail to load.
+  - Height is scaled by the model's **width** factor, not its length factor. Length must match `shared/vehicles.ts` exactly (the engine spaces cars by that number); these models are stylised and stubby, so using the length factor for height would give a 6.9 m tall box truck. See the long comment in `normalizeGroups`.
+  - Braking now lights only the `lightBack` material, not the whole body. `theme.cars.bodyColor`/`height` therefore only affect the box fallback.
+  - [ ] **Still open — long vehicles.** The rear of a long vehicle should sit at `s − length`, walking back onto the previous path (invert `next` for predecessors; take *which* predecessor from the previous tick) so trailers follow turns rather than cutting corners. Not done: a semi is currently one rigid mesh stretched to 18 m. Unexercised so far because no preset sets `vehicleMix`, so every vehicle today is a car — this needs doing before Sashank turns trucks on.
 - [ ] Lane-marking `ShaderMaterial` (lane lines, edge lines, bike green, transit red, stop bars).
 - [ ] Ramps at real elevation; freeway mainlines; buildings (extruded); parks.
 - [ ] Remaining options: bike/transit lanes, left-turn lane, two-way/one-way, car-free; roundabout, all-way stop, protected-left, yield (compile rule 10 + phases).
@@ -150,6 +153,10 @@ _Test grid only. Downtown is step 8._
 
 ## Log
 _Add a line per session: date, what got done, anything blocked._
+
+- **2026-11-29 (voxel, fix)** — Dev looked at it: **cars drove backwards.** Kenney's kit is authored -Z forward (standard glTF), not +Z as assumed -- the bounding box's long axis identifies the length axis, not which end is the nose, so every size test passed while the models faced the wrong way. `normalizeGroups` now rotates 180 degrees about Y, keeping the fix in the layer that defines canonical model space so `cars.ts`'s yaw formula stays untouched. Chasing it surfaced a second, quieter bug: these are multi-primitive glTF meshes where all eight materials index into **one shared vertex buffer**, so every material group's `position` attribute described the whole car. Rendering was correct (only indexed triangles draw) but every group reported the whole model's bounding box -- breaking frustum culling, carrying 8x the vertices, and defeating the headlight-vs-taillight check needed to diagnose the flip. `toPositionNormalOnly` now de-indexes first. New `web/test/render/vehicleAssets.test.ts` loads the real GLBs from disk (Vitest runs in Node, so the filesystem is available even though fetch is not) and pins orientation, the unit-box invariants, per-material splitting, and that rendered length equals `shared/vehicles.ts` exactly. Both fixes mutation-checked: dropping the rotation fails 7 orientation tests, dropping the de-index fails 12. 894 tests in 53 files. **Lesson for the remaining step 11 asset work: unit tests on hand-built geometry cannot validate an asset — load the real file.**
+
+- **2026-11-29 (voxel)** — Voxel/low-poly style is a **yes** (Dev), built from sourced assets rather than authored geometry per his instruction. Vendored eight **Kenney Car Kit** models (CC0) to `web/public/models/vehicles/`, 568 KB; provenance and licensing in `web/public/models/CREDITS.md`. kenney.nl only serves the kit as a browser-gated zip, so the bytes came from the Git-LFS copy in `kvark/raycraft` via the LFS batch API — Kenney's originals either way, and CC0 covers the redistribution. New `vehicleModels.ts` (flatten-by-material, bake node transforms, normalize to a unit box resting on y=0) and `carsModels.ts` (`ModelSlotTracker`, pure, no Three import); `cars.ts` now draws one `InstancedMesh` per (model, material group) sharing one global slot namespace, with the box renderer kept as a fallback since the GLB load is async and `main.ts` calls `createCarsView` synchronously. 872 tests in 52 files. Verified beyond the unit tests: real GLBs pushed through the actual code path in Node (car 4.50 × 1.80 × 1.56 m, box truck 9.00 × 2.40 × 2.56 m, `minY` 0, unit x/z extents), production build copies the models into `dist/`, and the dev server serves them at the exact URL the loader requests as `model/gltf-binary`. New tests mutation-checked. **Not confirmed in the browser yet** — nobody has looked at it; see the step 11 notes for what should be visible. Two things left deliberately: the semi is a rigid stretched tractor (no trailer articulation, and no preset sets `vehicleMix` so nothing is a semi today), and `scenery.ts` keeps extruding buildings from real footprint polygons rather than using the City Builder kit, since fixed-size kit tiles can't fit arbitrary Dallas footprints.
 
 - **2026-11-23** — Step 1 done on `dev/scaffold`: single-package Vite + TS (strict) app, `@shared`/`@engine`/`@web` aliases in tsconfig + vite, PRD §6 folders, scripts (`compile`/`sim` are stubs), Three.js canvas with OrbitControls + ground plane fetching `test-grid.scenario.json` (logs 22 nodes, 25 edges), `.gitignore`, Vitest smoke test over the starter JSON files. `npm run typecheck` and `npm test` pass; dev server serves `/data/*` via a small Vite plugin (data lives outside the Vite root). Pinned `vitest@^3` — `vitest@>=4` crashes npm 10.9.2's installer (`edgesOut`); revisit after an npm upgrade, which also clears the dev-only tinypool/mocker advisories. Rendering confirmed over HTTP only (page, module and scenario all 200) — Dev to eyeball the canvas. Next: tell Sashank the layout exists, then step 2 (`shared/` contract types).
 
@@ -255,7 +262,76 @@ Needs measuring first: `skip` runs without emitting ticks, but 900 s is 9,000
 steps at ~1,000 cars — confirm that is a short pause, not a hang, before
 wiring it to a button.
 
-### P2. The heatmap doesn't show anything readable or valuable
+### P2. The heatmap doesn't show anything readable or valuable — **FIXED 2026-11-29**
+
+Replaced wholesale rather than re-tuned. The old per-lane tint (`heatmapView.ts`,
+now deleted) coloured instantaneous `speedRatio` on a 3.5 m ribbon; all four
+candidate causes below were real, and three of them are structural rather than
+cosmetic.
+
+**What it is now:** one ground-plane overlay (`render/congestionOverlay.ts`)
+carrying the whole network's congestion as an RGBA `DataTexture`, with the
+green/yellow/red ramp evaluated per-pixel in a GLSL `ShaderMaterial` — the
+first custom shader in the repo, which PRD §7 asks for. The field itself
+(`render/congestionField.ts`, pure, no Three.js) deposits a per-point score
+onto an 8 m grid, Gaussian-blurs it (~28 m), and divides by the *same-kernel*
+blurred road density so the result is a local **mean**, not a picture of road
+density. Blobs spill past the road edges and merge, which is what makes it
+readable from altitude.
+
+**Live, not a paused snapshot** (Dev's call, 2026-11-29 — the first cut gated
+it behind 120 s + pause). Updates at ~6 Hz wall-clock, throttled independently
+of playback speed; accumulation itself sees every tick. A 20 s warm-up gate
+remains (`ui/heatmapGate.ts`) because the average needs a few half-lives to
+mean anything.
+
+Four things that mattered, in the order they were found:
+
+1. **It coloured the wrong quantity.** Now
+   `max(occupancy × (1 − speedRatio), queue intensity)`: "full of cars *and*
+   slow", or "a standing queue". A busy free-flowing lane scores 0, and so
+   does one car at a red on an empty lane.
+2. **It was instantaneous.** Now a per-cell exponential moving average with a
+   25 s half-life — responsive enough to watch a jam form, smooth enough not
+   to flicker. Seeded from the first tick, or the map stays dark for the first
+   half-minute of every run.
+3. **Intersections read green while their approaches read red.** A lane
+   stopped at a red light has a long queue, but the junction it feeds is
+   *empty* — the cars are all behind the line, so its connectors score ~0.
+   Fixed two ways: a lane's queue is deposited only over the last
+   `queueLengthM` of its length (where the queue physically is, i.e. against
+   the junction), and each node's connectors inherit the worst of their own
+   score and their approach lanes' end-of-lane score.
+4. **Calibration can only be done against the real engine.** Two successive
+   miscalibrations shipped green unit tests and a useless map:
+   - `hotAt` of 0.35 clamped morning's **median** covered cell to full red.
+     64% of the map above 0.5 — everywhere red, so nowhere stood out.
+   - A flat 1.0 for any point inside a queue made **night** cover 20% hot area
+     against morning rush's 21%, i.e. the map could not tell a quiet night
+     from rush hour. Queue intensity is now scaled by queue length
+     (`queueFullM`, 60 m ≈ ten cars), so a couple of cars at a red is not a
+     jam.
+   Current measured spread over 300 sim seconds on the test grid: morning
+   7.6% hot area (max 0.94), night 1.7% (max 0.68), afternoon 0% (max 0.18).
+   Pinned by `web/test/render/heatmapStats.test.ts`, which drives the real
+   engine.
+
+**Lesson, and it is the same one the vehicle models taught:** the first version
+of that calibration test was **vacuous** — it compared morning against
+*afternoon*, which is so light it stays cool even when the field is badly
+broken, and so passed against both known-bad implementations. Mutation testing
+is what caught it; the fix was to compare against *night*, the preset that
+actually carries traffic. A test that has never been seen to fail is not
+evidence.
+
+**Performance:** `build()` was 1.11 ms on the test grid's 79×52 grid, now
+0.24 ms — the two blurs of the static road-density grid are hoisted into the
+constructor, since `weightGrid` never changes. That matters at downtown scale,
+where the grid is ~15× the cells and the old cost would have hitched a frame
+on every update.
+
+**Original diagnosis, kept for the record:**
+
 **Symptom:** it technically works (colours come from real `stats`) but reading
 congestion off it is hard and it doesn't earn its place.
 

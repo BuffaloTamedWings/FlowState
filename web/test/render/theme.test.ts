@@ -74,7 +74,7 @@ const REQUIRED: Record<string, string[]> = {
     'gridMajorColor',
     'gridMinorColor',
   ],
-  heatmap: ['red', 'yellow', 'green', 'yellowAt', 'greenAt'],
+  heatmap: ['red', 'yellow', 'green', 'yellowAt', 'greenAt', 'minOpacity', 'maxOpacity', 'hotAt'],
   shadows: ['enabled', 'mapSize', 'bias', 'normalBias', 'padding'],
 };
 

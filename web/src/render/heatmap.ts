@@ -1,6 +1,7 @@
 /**
  * Pure colour logic for the congestion heatmap (plan step 10). No Three.js,
- * no DOM — `heatmapView.ts` is what actually touches meshes/materials.
+ * no DOM — `congestionOverlay.ts` mirrors these stops in its fragment
+ * shader to paint the accumulated congestion field.
  *
  * Per `docs/frontend-plan.md`: `meanSpeed / speedLimit` (`PathStats.speedRatio`)
  * >= 0.7 is green, 0.4-0.7 is yellow, < 0.4 is red, and the transitions are a

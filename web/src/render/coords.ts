@@ -30,4 +30,6 @@ export const Z = {
   connector: 0.03,
   lane: 0.02,
   laneLine: 0.05,
+  /** Congestion overlay, above the lane markings so the blurred field reads on top of them. */
+  heatmap: 0.08,
 } as const;
