@@ -43,13 +43,17 @@ import { isClick, pick, toNdc, type PointerPos } from './ui/picking.js';
 import { Panel, type PanelMetrics, type PanelPreset, type PanelSelectionInfo, type PanelState } from './ui/panel.js';
 import { createTuningPanel } from './ui/tuningPanel.js';
 
-const SCENARIO_URL = '/data/scenarios/test-grid.scenario.json';
+const query = new URLSearchParams(window.location.search);
+// `?scenario=downtown-dallas` loads the imported map (plan step 8); the test
+// grid stays the default, since that is what everything is tuned against.
+const scenarioId = query.get('scenario') ?? 'test-grid';
+const SCENARIO_URL = `/data/scenarios/${scenarioId}.scenario.json`;
 const presetUrl = (id: string): string => `/data/presets/${id}.json`;
 
 // Swap point for step 6: ?engine=stub forces the fallback stub engine; the
 // real engine (finished and the primary target, see docs/frontend-plan.md
 // step 6) is the default otherwise.
-const engineKind = new URLSearchParams(window.location.search).get('engine') === 'stub' ? 'stub' : 'worker';
+const engineKind = query.get('engine') === 'stub' ? 'stub' : 'worker';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app container is missing from index.html');
@@ -586,6 +590,22 @@ subscribeTheme((change) => {
   }
 });
 
+/**
+ * Points the camera at the middle of the map, far enough back to see it.
+ *
+ * The test grid is ~700 m across and the hard-coded start sat right for it;
+ * downtown Dallas is 1.8 km by 1.4 km and nowhere near the origin, which put
+ * the opening view off the edge of the map entirely.
+ */
+function frameCamera(bounds: Scenario['meta']['bounds']): void {
+  const cx = (bounds.minX + bounds.maxX) / 2;
+  const cy = (bounds.minY + bounds.maxY) / 2;
+  const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+  controls.target.set(cx, 0, -cy);
+  camera.position.set(cx, span * 0.45, -cy + span * 0.6);
+  controls.update();
+}
+
 async function loadScenario(): Promise<void> {
   const res = await fetch(SCENARIO_URL);
   if (!res.ok) throw new Error(`${SCENARIO_URL} -> HTTP ${res.status}`);
@@ -596,6 +616,7 @@ async function loadScenario(): Promise<void> {
   );
 
   loadedScenario = scenario;
+  frameCamera(scenario.meta.bounds);
   configureShadowCamera(lightingRig, scenario.meta.bounds);
   rebuildStaticScene(scenario);
   layoutState = new LayoutState(scenario);

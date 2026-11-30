@@ -328,8 +328,42 @@ step stays the authority.
       it, then each implicated element on its own; about a second for the
       lot. `--write` records what breaks in `tools/import/option-blocklist.json`,
       which the next import reads and drops.
-- [ ] Render it in the browser and fix what that surfaces.
-- [ ] Hand `downtown-dallas.scenario.json` + compiled to Sashank.
+- [x] `?scenario=downtown-dallas` loads it in the app (the test grid stays
+      the default), and the opening camera is framed from `meta.bounds` —
+      the hard-coded start was off the edge of a map 1.8 km across.
+- [ ] **Dev: look at it in the browser** — `npm run dev`, then
+      `http://localhost:5173/?scenario=downtown-dallas`. Worth checking: the
+      82 blocks under 25 m (do the ribbons read as a street or as a smear),
+      the 19 ramps diving to −6 m at Woodall Rodgers and I-30, the 5+ way
+      junctions, and whether 306 buildings and 77 parks at this scale cost
+      frame rate.
+- [ ] Hand `downtown-dallas.scenario.json` + compiled to Sashank, with the
+      gridlock finding below.
+
+**It runs, and it gridlocks.** `npm run sim -- --network
+data/compiled/downtown-dallas.compiled.json --preset morning --minutes 30`
+finishes 65 of 511 trips with **177 gridlock removals**; night is 128 of 517
+with 251. The test grid, same presets, has **zero**. Two experiments say it
+is structural rather than demand or control:
+
+- it happens on all three presets, including night (lowest demand);
+- forcing every unlocked junction to `signal` (140 of them) barely moves it
+  — 204 removals instead of 177.
+
+So a dense one-way grid with 82 blocks under 25 m deadlocks in a way the test
+grid's long blocks never did, and that is **engine territory** (don't-block-
+the-box has nothing to work with when a block is shorter than the queue it
+has to hold). Evidence is ready for Sashank; downtown probably also wants its
+own preset, since the current spawn rates were tuned against a 700 m map.
+
+**One real bug found on the way there.** `buildMergeDiverge` never checked
+that an edge is not being wired back into itself — `buildIntersection`
+always did. Downtown has merge/diverge nodes where a *two-way* street is one
+of the main approaches (N Akard at Woodall Rodgers), so e0300 forward was
+connected to e0300 backward: a U-turn, and `connectorCurve` on two nearly
+antiparallel lane ends 10 m apart produced a **6.6 km connector**. Three of
+them. The test grid cannot produce the shape — every main approach at its
+merge/diverge nodes is one-way — so the golden file is unchanged.
 
 Four eligibility gates are stricter than the PRD's table, each forced by the
 data: `leftTurnLane` only where a left turn plausibly exists, `twoWay` only
