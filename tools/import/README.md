@@ -32,7 +32,17 @@ tools/import/.venv/bin/python tools/import/inspect_osm.py
 
 # 3. convert the cache into a scenario (no network access)
 tools/import/.venv/bin/python tools/import/import_osm.py
+
+# 4. check every generated option still compiles; write what doesn't
+npx tsx tools/option-sweep.ts --write tools/import/option-blocklist.json
+
+# 5. convert again, now that step 4 knows which options to drop
+tools/import/.venv/bin/python tools/import/import_osm.py
 ```
+
+Steps 3-5 are a loop: dropping an option lets the rotation pull in a
+different one, which may itself be broken, so repeat until the sweep reports
+`0 option(s) break validation`. It took two passes for the current cache.
 
 Then compile it, which is also how you validate it:
 
@@ -107,11 +117,12 @@ one file. Deterministic: same cache in, byte-identical JSON out.
 Current output, for comparison when something changes:
 
 ```
-371 nodes, 557 edges, 220 points (120 parking), 1.0 MB
+371 nodes, 557 edges, 220 points (120 parking), 1.5 MB
 classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
 kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
 estimated lanes on 161/557 edges, speed limit on 504/557
 overrides 5 edges made one-way, 5 edges deleted, 1 node orphaned by that
+options   2175 alternatives over 538 edges and 278 nodes, 30 dropped by the sweep
 compile   1551 lanes, 3072 connectors — 0 validation errors
 ```
 
@@ -120,9 +131,30 @@ errors), and `--allow-invalid` to get a file out of a run that failed
 validation. By default a failing run writes `<out>.invalid.json` and exits 1,
 so a scenario nothing can drive never reaches `data/`.
 
-**This pass emits only each element's `current` option**, so the map renders
-and compiles but nothing is editable yet. The option catalog (§7.3) is the
-next pass.
+### The option catalog
+
+PRD §7.3: "Current layout" plus up to three alternatives per unlocked
+element, rotated by an md5 of the element id so neighbouring sections tend to
+offer different menus (md5, not `hash()`, which is salted per process -- two
+runs must produce the same file). Ported from `edge_options` /
+`node_options` in the reference script.
+
+Four eligibility gates are stricter than the PRD's table, each because the
+measured data needed it:
+
+- **`leftTurnLane` only where a left turn plausibly exists.** The option pins
+  the new lane to `turns: ["left"]`, and a pin with no matching movement is
+  worse than no option: the lane gets no connector at all. The angle is
+  estimated on the centerline 20 m back from the node, which is not what the
+  compile step measures, so this is a filter and not a guarantee -- the sweep
+  catches the rest.
+- **`twoWay` only where the new direction connects at both ends.** In a
+  one-way grid the new direction often leaves a junction where nothing is
+  going its way and arrives at one it cannot leave. 34 of 177 candidates.
+- **`carFree` only where neither end would be stranded.** The PRD bars it
+  from edges touching the boundary, which is enough on the test grid;
+  downtown has streets that are the only approach to a junction.
+- **`bikeLane` only where the import did not already find one.**
 
 One-way sections are turned so that travel always runs `from` → `to`
 (`orient_oneways`). Clipping and chain dissolving flip sections freely, and
@@ -199,6 +231,34 @@ connectors at all is not in there either, so an interior junction nothing can
 reach was invisible to it. Downtown had one (two one-way slip roads leaving a
 node nothing arrived at). Fixing that properly needs `kind` on `CompiledNode`,
 which lives in `shared/`.
+
+### `option-blocklist.json` and the sweep
+
+Whether an option strands a lane can only really be answered by compiling it,
+which the Python side cannot do. So `npx tsx tools/option-sweep.ts` compiles
+them: one pass per option kind with every element that offers it selecting it
+(13 compiles, about a second), then each implicated element on its own to
+separate a broken option from two neighbouring edits interacting. `--write`
+records the confirmed ones in `option-blocklist.json`, which the next import
+reads and drops.
+
+That file is **generated** -- it carries each element's OSM ids, and an entry
+whose ids no longer match is ignored (and counted) rather than applied, since
+it is a cache that can be regenerated, not a hand fix worth crashing over.
+Current contents: 15 `leftTurnLane` and 15 `twoWay`.
+
+`carFree` and `oneWay` are left alone deliberately. Neither breaks anything
+on its own; closing or reversing *two adjoining* streets at once can strand a
+lane, and that is the player's business. Nothing in the app validates after a
+player edit, so the consequence is cars with nowhere to go, not a crash.
+
+The sweep also found a real crash: `roundabout` threw on any node whose legs
+meet within a fraction of a degree, because ring stations were grouped by
+exactly equal bearing and 0.2 degrees at a 16 m radius is an 8 cm ring
+section. In the browser that is a dead Run button, since the app compiles on
+Run with whatever the player picked. Fixed in
+`web/src/compile/roundabout.ts`; `web/test/compile/roundaboutNearBearings.test.ts`
+covers it, wrap-around included.
 
 ## Hand fixes
 

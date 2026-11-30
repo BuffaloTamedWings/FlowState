@@ -188,4 +188,70 @@ describe('downtown Dallas scenario (step 8)', () => {
       .map((n) => `${n.id} (${n.name}) in=${inAt.get(n.id) ?? 0} out=${outAt.get(n.id) ?? 0}`);
     expect(stuck).toEqual([]);
   });
+
+  it('offers at most three alternatives per element, all well-formed', () => {
+    for (const e of scenario.edges) {
+      expect(e.options.length, e.id).toBeLessThanOrEqual(4);
+      expect(e.options[0]?.kind, e.id).toBe('current');
+      const ids = e.options.map((o) => o.id);
+      expect(new Set(ids).size, e.id).toBe(ids.length);
+      if (e.locked) expect(e.options.length, e.id).toBe(1);
+      for (const o of e.options.slice(1)) {
+        expect(EDGE_OPTION_KINDS, `edge ${e.id} option ${o.id}`).toContain(o.kind);
+        // `carFree` is the only option allowed to leave no car lane at all.
+        const cars = [...o.forward, ...o.backward].filter((l) => l.type === 'car').length;
+        if (o.kind !== 'carFree') expect(cars, `${e.id} ${o.id}`).toBeGreaterThan(0);
+      }
+    }
+    for (const n of scenario.nodes) {
+      expect(n.options.length, n.id).toBeLessThanOrEqual(4);
+      const controls = n.options.map((o) => o.control);
+      // The current control is never also offered as an alternative.
+      expect(new Set(controls).size, n.id).toBe(controls.length);
+      if (n.locked) expect(n.options.length, n.id).toBe(1);
+      for (const o of n.options.slice(1)) {
+        expect(NODE_CONTROLS, `node ${n.id} option ${o.id}`).toContain(o.control);
+        if (o.control === 'yield') {
+          expect((o.params.majorEdges ?? []).length, `${n.id} ${o.id}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('every option in the catalog still compiles, and none of them throws', () => {
+    // The sweep in `tools/option-sweep.ts`, reduced to its cheap first pass:
+    // every element offering kind K picks it, one compile per kind. It is
+    // here because the browser compiles on Run with whatever the player
+    // picked, and a *throw* there is a dead Run button -- which is what
+    // `roundabout` did on downtown before near-coincident ring stations were
+    // merged. `carFree` and `oneWay` are excluded from the error assertion
+    // (not the throw one): closing or reversing two adjoining streets at once
+    // can strand a lane, which is the player's business and not a bad option.
+    const byKind = new Map<string, Map<string, string>>();
+    const add = (kind: string, element: string, option: string): void => {
+      const m = byKind.get(kind) ?? new Map<string, string>();
+      m.set(element, option);
+      byKind.set(kind, m);
+    };
+    for (const e of scenario.edges) {
+      for (const o of e.options.slice(1)) add(o.kind, e.id, o.id);
+    }
+    for (const n of scenario.nodes) {
+      for (const o of n.options.slice(1)) add(`node:${o.control}`, n.id, o.id);
+    }
+    expect(byKind.size).toBeGreaterThan(10);
+
+    const interacting = new Set(['carFree', 'oneWay']);
+    for (const [kind, picks] of byKind) {
+      const mutated: Scenario = {
+        ...scenario,
+        edges: scenario.edges.map((e) => (picks.has(e.id) ? { ...e, selected: picks.get(e.id) as string } : e)),
+        nodes: scenario.nodes.map((n) => (picks.has(n.id) ? { ...n, selected: picks.get(n.id) as string } : n)),
+      };
+      const net = compileScenario(mutated);
+      if (interacting.has(kind)) continue;
+      const errors = validateNetwork(net).filter((p) => p.severity === 'error');
+      expect(errors.map((e) => `${e.code} ${e.path ?? e.node ?? ''}`), kind).toEqual([]);
+    }
+  });
 });

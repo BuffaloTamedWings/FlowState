@@ -318,13 +318,52 @@ repeating the test on the centerline raised five false alarms against
 movements that compile fine. So it is sound but incomplete, and the compile
 step stays the authority.
 
-### 8e. Option catalog, render, hand over — next
+### 8e. Option catalog — done; render + hand over next
 
-- [ ] The §7.3 option catalog on every unlocked node and edge — the pass that
-      makes downtown actually editable.
-- [ ] Render it and fix what that surfaces (the volume, not the shape, of
-      curves and 5+ way nodes is new).
+- [x] The §7.3 option catalog on every unlocked node and edge. **2175
+      alternatives over 538 edges and 278 nodes**, every one of them
+      compile-checked.
+- [x] `tools/option-sweep.ts` — the static companion to `option-audit.ts`.
+      One compile per option kind with every element that offers it selecting
+      it, then each implicated element on its own; about a second for the
+      lot. `--write` records what breaks in `tools/import/option-blocklist.json`,
+      which the next import reads and drops.
+- [ ] Render it in the browser and fix what that surfaces.
 - [ ] Hand `downtown-dallas.scenario.json` + compiled to Sashank.
+
+Four eligibility gates are stricter than the PRD's table, each forced by the
+data: `leftTurnLane` only where a left turn plausibly exists, `twoWay` only
+where the new direction connects at both ends (34 of 177 candidates did not),
+`carFree` only where neither end would be stranded, `bikeLane` only where the
+import did not already find one.
+
+**The sweep found a crash, not just bad options.** `roundabout` threw on any
+node whose legs meet within a fraction of a degree: ring stations were
+grouped by *exactly* equal bearing, and 0.2° at a 16 m radius is an 8 cm ring
+section, which the degeneracy guard rightly refuses. The app compiles on Run
+with whatever the player picked, so that was a dead Run button on those
+nodes, found only because downtown has junctions the test grid does not.
+Fixed by merging near-coincident stations (wrap-around included —
+`roundaboutNearBearings.test.ts` covers both, and the wrap case was found by
+sweeping the splay angle with the fold removed).
+
+**The `leftTurnLane` pin, and a finding about the demo.** A lane pinned to a
+movement that does not exist gets no connector at all: `assignTurns`
+intersects the pin with what exists and treats the empty result as covered.
+I had this fixed — an unsatisfiable pin ignored, the lane treated as free —
+and it is the better behaviour, but it **breaks the added-lane trap in
+`engine/test/tuning.test.ts`**: on the test grid eF3's `leftTurnLane` pins a
+lane to `left` at a node whose only movements are `through` and `right`, so
+the new lane gets no connector, and *that* — not induced demand — is why
+adding it makes delay worse. With the pin honoured properly the same edit
+*improves* total delay (33 367 vs 35 614 on seed 1).
+
+So the fix is reverted and the quirk stays pinned by
+`web/test/compile/turnPins.test.ts`, which spells out what it costs.
+**Two things for Dev:** the eF3 "trap" in the demo is an artifact and needs a
+real example if it is going to be shown, and the proper fix touches a test in
+`engine/` (Sashank's), so it is not mine to change. Downtown is safe either
+way — the sweep drops the 15 edges where the pin strands a lane.
 
 ## 9. Integrate the real engine
 **Mostly absorbed into step 6** — the real worker is already wired and is the default. What's left here is confirming it in the browser and fixing whatever that surfaces.

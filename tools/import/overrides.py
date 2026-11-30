@@ -80,13 +80,35 @@ def _reverse_edge(e: dict, points: list) -> None:
             at["t"] = round(1.0 - at["t"], 6)
 
 
+def _cars(lanes) -> int:
+    return sum(1 for l in lanes if l["type"] == "car")
+
+
 def _set_oneway(e: dict, keep: str, points: list) -> None:
+    """
+    Makes an edge one-way, and repairs the option catalog around that.
+
+    The catalog was generated from the lanes OSM gave, so dropping a
+    direction invalidates some of it. `widen`, `roadDiet`, `bikeLane` and the
+    rest survive the change -- each was built by editing both lane lists, so
+    the surviving list is still the right answer for the surviving direction
+    -- but `twoWay` and `oneWay` are about the direction itself and no longer
+    mean anything, and anything left with no car lane at all is not an
+    option, it is a closed street. Those go.
+    """
     if keep not in ("forward", "backward"):
         raise OverrideError(f"edge {e['id']}: oneway must be 'forward' or 'backward', got {keep!r}")
     if keep == "backward":
         _reverse_edge(e, points)
     for o in e["options"]:
         o["backward"] = []
+    e["options"] = [
+        o
+        for o in e["options"]
+        if o["kind"] in ("current", "carFree") or (o["kind"] not in ("twoWay", "oneWay") and _cars(o["forward"]))
+    ]
+    if not any(o["id"] == e["selected"] for o in e["options"]):
+        raise OverrideError(f"edge {e['id']}: the selected option was pruned by `oneway`")
 
 
 def _set_lanes(e: dict, spec: dict) -> None:

@@ -44,6 +44,7 @@ Two places where this deliberately departs from PRD section 11
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -60,6 +61,7 @@ CACHE = HERE / "cache"
 REPO = HERE.parent.parent
 DEFAULT_OUT = REPO / "data" / "scenarios" / "downtown-dallas.scenario.json"
 OVERRIDES = HERE / "overrides.json"
+BLOCKLIST = HERE / "option-blocklist.json"
 
 SCENARIO_FORMAT = "flowstate-scenario"
 SCENARIO_VERSION = 1
@@ -112,6 +114,8 @@ DEFAULT_LANES = {
 # turn pockets and parking aisles; 5 per direction is already more than
 # anything downtown really has.
 MAX_LANES_PER_DIR = 5
+# Section 7.3's roundabout option, matching the reference script's radius.
+ROUNDABOUT_RADIUS = 16
 
 # m/s, when `maxspeed` is missing. Flagged estimated.speedLimit.
 DEFAULT_SPEED = {
@@ -1504,7 +1508,7 @@ def elevation_for(sec, kinds, road_class):
     return out
 
 
-def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly, meta):
+def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly, meta, blocklist=None, bstats=None):
     """
     The intermediate model as a scenario dict.
 
@@ -1517,6 +1521,10 @@ def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly,
     nid_of = {n: f"n{i:04d}" for i, n in enumerate(nids)}
     eid_of = {s: f"e{i:04d}" for i, s in enumerate(sids)}
 
+    # Lanes first: a node's option catalog needs the lane counts of every
+    # edge that meets it.
+    lanes_by_sid = {s: build_lanes(w.sections[s], classes[s]) for s in sids}
+
     nodes = []
     for old in nids:
         n = w.nodes[old]
@@ -1524,15 +1532,14 @@ def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly,
         kind = kinds[old]
         if kind == "intersection":
             control, params = node_control(w, old, at, classes)
-            # A degree-2 node is an `intersection` only because the format
-            # has no other kind for it; there is nothing there to re-control.
-            locked = len(at) <= 2
         else:
             # Nothing to edit at a boundary, a ramp stub or a ramp terminal:
             # there is no intersection there to re-control (section 7.2,
             # `Node.locked`).
             control, params = "none", {}
-            locked = True
+        options, locked = node_options(
+            w, old, nid_of[old], eid_of, kind, control, params, classes, lanes_by_sid, blocklist, bstats
+        )
         branch = branches.get(old)
         nodes.append(
             {
@@ -1554,18 +1561,7 @@ def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly,
                     for r in restrictions.get(old, [])
                     if r["fromEdge"] in eid_of and r["toEdge"] in eid_of
                 ],
-                "options": [
-                    {
-                        "id": f"{nid_of[old]}/current",
-                        "label": CONTROL_LABEL.get(control, control),
-                        "control": control,
-                        "params": (
-                            {"majorEdges": [eid_of[e] for e in params["majorEdges"]]}
-                            if "majorEdges" in params
-                            else dict(params)
-                        ),
-                    }
-                ],
+                "options": options,
                 "selected": f"{nid_of[old]}/current",
                 "locked": locked,
                 "osmIds": list(n["osm"]),
@@ -1577,9 +1573,12 @@ def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly,
     for old in sids:
         sec = w.sections[old]
         rc = classes[old]
-        forward, backward, lanes_estimated = build_lanes(sec, rc)
+        forward, backward, lanes_estimated = lanes_by_sid[old]
         speed, speed_estimated = parse_speed(sec["tags"], rc)
         eid = eid_of[old]
+        options, edge_locked = edge_options(
+            w, old, eid, rc, forward, backward, kinds, classes, blocklist, bstats
+        )
         edges.append(
             {
                 "id": eid,
@@ -1591,19 +1590,9 @@ def emit(w: Work, classes, kinds, branches, restrictions, points, scenery, poly,
                 "elevation": elevation_for(sec, kinds, rc),
                 "speedLimit": round(speed, 3),
                 "estimated": {"lanes": lanes_estimated, "speedLimit": speed_estimated},
-                "options": [
-                    {
-                        "id": f"{eid}/current",
-                        "label": "As built",
-                        "kind": "current",
-                        "forward": forward,
-                        "backward": backward,
-                    }
-                ],
+                "options": options,
                 "selected": f"{eid}/current",
-                # Ramps are locked (section 7.2, `Edge.locked`): their lane
-                # count is set by the freeway they serve, not by downtown.
-                "locked": rc == "ramp",
+                "locked": edge_locked,
                 "osmWayIds": list(sec["osm"]),
                 "tags": dict(sorted(sec["tags"].items())),
             }
@@ -1659,6 +1648,329 @@ CONTROL_LABEL = {
 
 
 # ==========================================================================
+# Option catalog (PRD section 7.3)
+# ==========================================================================
+#
+# "Current layout" plus up to three alternatives per unlocked element, with a
+# deterministic rotation so neighbouring sections tend to offer different
+# menus. Ported from `edge_options` / `node_options` in
+# `tools/reference/make_sample.py`; the rules and labels are the PRD's, the
+# eligibility gates below marked **downtown** are extra.
+
+
+def lanes_of(n: int, kind: str = "car"):
+    return [{"type": kind} for _ in range(n)]
+
+
+def car_count(lanes) -> int:
+    return sum(1 for l in lanes if l["type"] == "car")
+
+
+def pick3(key: str, cands):
+    """
+    Up to three candidates, rotated by a hash of the element id.
+
+    md5 of the id rather than `hash()`, which is salted per process: the same
+    scenario must come out of two runs byte-identical.
+    """
+    if len(cands) <= 3:
+        return cands
+    k = int(hashlib.md5(key.encode()).hexdigest(), 16) % len(cands)
+    rot = cands[k:] + cands[:k]
+    return rot[:3]
+
+
+def replace_rightmost_car(lanes, new_type):
+    """Turns the kerbside car lane into a bike or transit lane."""
+    out = [dict(l) for l in lanes]
+    for i in range(len(out) - 1, -1, -1):
+        if out[i]["type"] == "car":
+            out[i] = {"type": new_type}
+            return out
+    return out
+
+
+def left_turn_exists(w: Work, sid, nid, classes) -> bool:
+    """
+    Whether some approach-to-exit pair at `nid` is plausibly a left turn.
+
+    **downtown.** The PRD offers `leftTurnLane` wherever a direction "ends at
+    an intersection", but the option pins the new lane to `turns: ["left"]`,
+    and a pin with no matching movement is worse than no option at all:
+    `assignTurns` intersects the pin with the movements that exist and treats
+    the result as covered even when it is empty, so the lane gets no
+    connector and the network fails validation. Downtown has plenty of T
+    junctions and one-way pairs where no left exists.
+
+    The angle is measured on the centerline, 20 m back from the node, so it
+    is an estimate -- the compile step measures the lane polyline, which is
+    offset and trimmed. The band is deliberately wide (`turnOf` calls 35 to
+    150 degrees a turn); this only decides whether to *offer* the option.
+    """
+    sec = w.sections[sid]
+    ax, ay = tangent_at(sec, nid)
+    arrive = math.degrees(math.atan2(-ay, -ax))
+    for other in w.section_ids_at(nid):
+        if other == sid:
+            continue
+        osec = w.sections[other]
+        if not flows_away(osec, nid):
+            continue
+        bx, by = tangent_at(osec, nid)
+        d = ((math.degrees(math.atan2(by, bx)) - arrive + 540.0) % 360.0) - 180.0
+        if 30.0 < d < 155.0:
+            return True
+    return False
+
+
+def flows_away(sec, nid) -> bool:
+    """True if traffic can leave `nid` along `sec` (the mirror of `flows_into`)."""
+    if sec["a"] == nid:
+        return sec["fwd"]
+    if sec["b"] == nid:
+        return sec["bwd"]
+    return False
+
+
+def load_blocklist(path: Path, log_fn):
+    """
+    `{element id -> {option kinds}}` from `option-blocklist.json`.
+
+    Generated, not hand-written: whether an option strands a lane can only be
+    answered by compiling it, which happens in
+    `npx tsx tools/option-sweep.ts --write`. So the pipeline is import ->
+    sweep -> import, and a missing file just means no options are dropped.
+
+    Entries carry the element's OSM ids. A mismatch means the pull changed
+    and the positional scenario ids moved, so the entry is *ignored* -- the
+    file is a cache that can be regenerated, not a hand fix worth crashing
+    over.
+    """
+    if not path.exists():
+        return {}, {"entries": 0, "stale": 0}
+    data = json.loads(path.read_text())
+    out = defaultdict(set)
+    for ent in data.get("entries", []):
+        out[ent["element"]].add((ent["drop"], tuple(str(x) for x in ent.get("osmIds", []))))
+    return out, {"entries": sum(len(v) for v in out.values()), "stale": 0}
+
+
+def blocked_kinds(blocklist, element_id, osm_ids, stats):
+    """The option kinds to drop for this element, after the OSM-id check."""
+    out = set()
+    for kind, want in blocklist.get(element_id, ()):
+        if want and want != tuple(str(x) for x in osm_ids):
+            stats["stale"] += 1
+            continue
+        out.add(kind)
+    return out
+
+
+def edge_options(w: Work, sid, eid, rc, forward, backward, kinds, classes, blocklist=None, bstats=None):
+    """`(options, locked)` for one edge."""
+    current = {
+        "id": f"{eid}/current",
+        "label": "As built",
+        "kind": "current",
+        "forward": forward,
+        "backward": backward,
+    }
+    if rc == "ramp":
+        # Section 7.3: ramp edges are locked. Their lane count is set by the
+        # freeway they serve, not by downtown.
+        return [current], True
+
+    sec = w.sections[sid]
+    cf, cb = car_count(forward), car_count(backward)
+    two_way = cf > 0 and cb > 0
+    end_kinds = (kinds[sec["a"]], kinds[sec["b"]])
+    cands = []
+
+    if max(cf, cb) < 4:
+        cands.append(
+            {
+                "kind": "widen",
+                "label": "Add a lane",
+                "forward": forward + lanes_of(1) if cf else forward,
+                "backward": backward + lanes_of(1) if cb else backward,
+            }
+        )
+    if (two_way and cf >= 2 and cb >= 2) or (not two_way and max(cf, cb) >= 3):
+        cands.append(
+            {
+                "kind": "roadDiet",
+                "label": "Remove a lane",
+                "forward": forward[:-1] if cf >= 2 else forward,
+                "backward": backward[:-1] if cb >= 2 else backward,
+            }
+        )
+
+    def bike(lanes):
+        if not lanes:
+            return lanes
+        if car_count(lanes) >= 2:
+            return replace_rightmost_car(lanes, "bike")
+        return lanes + lanes_of(1, "bike")
+
+    if not any(l["type"] == "bike" for l in forward + backward):
+        # **downtown.** No point offering a bike lane where the import already
+        # found one tagged; on a one-lane street the option would only add a
+        # second one.
+        cands.append(
+            {"kind": "bikeLane", "label": "Protected bike lane", "forward": bike(forward), "backward": bike(backward)}
+        )
+    if cf >= 2 or cb >= 2:
+        cands.append(
+            {
+                "kind": "transitLane",
+                "label": "Bus/transit lane",
+                "forward": replace_rightmost_car(forward, "transit") if cf >= 2 else forward,
+                "backward": replace_rightmost_car(backward, "transit") if cb >= 2 else backward,
+            }
+        )
+    if not two_way and max(cf, cb) >= 2 and rc != "frontage" and reverse_direction_connects(w, sid, kinds):
+        n = max(cf, cb)
+        cands.append(
+            {
+                "kind": "twoWay",
+                "label": "Convert to two-way",
+                "forward": lanes_of((n + 1) // 2),
+                "backward": lanes_of(n // 2),
+            }
+        )
+    if two_way and rc != "frontage":
+        cands.append(
+            {"kind": "oneWay", "label": "Convert to one-way", "forward": lanes_of(cf + cb), "backward": []}
+        )
+
+    # Section 7.3: the lane is added at index 0, the left of the direction of
+    # travel, which for `forward` is the `to` end and for `backward` the
+    # `from` end.
+    lt_f = cf > 0 and kinds[sec["b"]] == "intersection" and left_turn_exists(w, sid, sec["b"], classes)
+    lt_b = cb > 0 and kinds[sec["a"]] == "intersection" and left_turn_exists(w, sid, sec["a"], classes)
+    if lt_f or lt_b:
+        cands.append(
+            {
+                "kind": "leftTurnLane",
+                "label": "Add left-turn lane",
+                "forward": ([{"type": "car", "turns": ["left"]}] + forward) if lt_f else forward,
+                "backward": ([{"type": "car", "turns": ["left"]}] + backward) if lt_b else backward,
+            }
+        )
+    if rc in ("tertiary", "residential") and "boundary" not in end_kinds and not carfree_would_strand(w, sid, kinds):
+        cands.append({"kind": "carFree", "label": "Car-free street", "forward": [], "backward": []})
+
+    if blocklist:
+        drop = blocked_kinds(blocklist, eid, sec["osm"], bstats)
+        cands = [c for c in cands if c["kind"] not in drop]
+
+    opts = [current]
+    for c in pick3(eid, cands):
+        opts.append({"id": f"{eid}/{c['kind']}", **c})
+    return opts, False
+
+
+def reverse_direction_connects(w: Work, sid, kinds) -> bool:
+    """
+    **downtown.** Whether the new direction `twoWay` would create has anything
+    to join at both ends.
+
+    On the test grid every block has four ways out, so a one-way turned
+    two-way always works. In a one-way grid it often does not: the new
+    direction leaves a junction where nothing is going its way and arrives at
+    one it cannot leave, and every lane of it is a dead end. 19 of downtown's
+    177 `twoWay` candidates were like that.
+    """
+    sec = w.sections[sid]
+    # The section runs a -> b (one-way; `orient_oneways` guarantees it), so
+    # the new direction runs b -> a: it needs a feeder at b and an exit at a.
+    for nid, want_in in ((sec["b"], True), (sec["a"], False)):
+        if kinds[nid] in ("boundary", "rampEnd"):
+            continue
+        others = [s for s in w.section_ids_at(nid) if s != sid]
+        test = flows_into if want_in else flows_away
+        if not any(test(w.sections[s], nid) for s in others):
+            return False
+    return True
+
+
+def carfree_would_strand(w: Work, sid, kinds) -> bool:
+    """
+    **downtown.** True if closing this street to cars would leave a junction
+    at either end with no way in or no way out.
+
+    The PRD only bars `carFree` from edges that touch the boundary, which is
+    enough on the test grid, where every block has four ways out. Downtown
+    has streets that are the only approach to a junction, and closing one of
+    those strands every lane beyond it -- the same failure the import's own
+    validation refuses to write.
+    """
+    sec = w.sections[sid]
+    for nid in (sec["a"], sec["b"]):
+        if kinds[nid] in ("boundary", "rampEnd"):
+            continue
+        ins = [s for s in w.section_ids_at(nid) if s != sid and flows_into(w.sections[s], nid)]
+        outs = [s for s in w.section_ids_at(nid) if s != sid and flows_away(w.sections[s], nid)]
+        if not ins or not outs:
+            return True
+    return False
+
+
+def node_options(
+    w: Work, nid, out_id, eid_of, kind, control, params, classes, lanes_by_sid, blocklist=None, bstats=None
+):
+    """
+    `(options, locked)` for one node.
+
+    `nid` is the intermediate id (what `Work` is keyed by), `out_id` the
+    scenario id the option ids are built from.
+    """
+    current = {
+        "id": f"{out_id}/current",
+        "label": CONTROL_LABEL.get(control, control),
+        "control": control,
+        "params": (
+            {"majorEdges": [eid_of[e] for e in params["majorEdges"]]} if "majorEdges" in params else dict(params)
+        ),
+    }
+    sids = w.section_ids_at(nid)
+    if kind != "intersection" or len(sids) <= 2:
+        # Boundary, rampEnd, merge and diverge have no intersection to
+        # re-control (section 7.2 `Node.locked`), and neither does a degree-2
+        # node, which is only an `intersection` because the format has no
+        # other kind for it.
+        return [current], True
+
+    max_dir = 0
+    for s in sids:
+        f, b, _ = lanes_by_sid[s]
+        max_dir = max(max_dir, car_count(f), car_count(b))
+    has_frontage = any(classes[s] == "frontage" for s in sids)
+    ranks = sorted({CLASS_RANK[classes[s]] for s in sids}, reverse=True)
+
+    elig = [
+        {"control": "signal", "label": "Traffic signal", "params": {}},
+        {"control": "signalProtectedLeft", "label": "Signal with protected left turns", "params": {}},
+    ]
+    if max_dir <= 2:
+        elig.append({"control": "allStop", "label": "All-way stop", "params": {}})
+    if not has_frontage and max_dir <= 2 and len(sids) <= 4:
+        elig.append({"control": "roundabout", "label": "Roundabout", "params": {"radius": ROUNDABOUT_RADIUS}})
+    if len(ranks) > 1:
+        major = sorted(eid_of[s] for s in sids if CLASS_RANK[classes[s]] == ranks[0])
+        elig.append({"control": "yield", "label": "Stop signs on side street", "params": {"majorEdges": major}})
+
+    alts = [o for o in elig if o["control"] != control]
+    if blocklist:
+        drop = blocked_kinds(blocklist, out_id, w.nodes[nid]["osm"], bstats)
+        alts = [o for o in alts if o["control"] not in drop]
+    opts = [current]
+    for o in pick3(out_id, alts):
+        opts.append({"id": f"{out_id}/{o['control']}", **o})
+    return opts, False
+
+
+# ==========================================================================
 # Driver
 # ==========================================================================
 
@@ -1668,6 +1980,11 @@ def main() -> int:
     ap.add_argument("-o", "--out", default=str(DEFAULT_OUT), help="output scenario path")
     ap.add_argument(
         "--overrides", default=str(OVERRIDES), help="hand fixes to apply last (section 11 step 12)"
+    )
+    ap.add_argument(
+        "--blocklist",
+        default=str(BLOCKLIST),
+        help="generated list of options that strand a lane (npx tsx tools/option-sweep.ts --write)",
     )
     ap.add_argument("--no-overrides", action="store_true", help="skip overrides.json (to see the raw import)")
     ap.add_argument(
@@ -1755,7 +2072,14 @@ def main() -> int:
         f"{len(scenery['buildings'])} buildings, {len(scenery['parks'])} parks"
     )
 
-    scenario = emit(w, classes, kinds, branches, restrictions, points, scenery, poly, meta)
+    blocklist, bstats = load_blocklist(Path(args.blocklist), log)
+    scenario = emit(
+        w, classes, kinds, branches, restrictions, points, scenery, poly, meta, blocklist, bstats
+    )
+    log(
+        f"blocklist       {bstats['entries']} option(s) dropped"
+        + (f", {bstats['stale']} stale (re-run the sweep)" if bstats["stale"] else "")
+    )
 
     # Section 11 step 12: hand fixes go on last, so a re-import never loses them.
     if args.no_overrides:
