@@ -1,0 +1,14 @@
+# Downtown import pipeline (PRD section 11). Install into tools/import/.venv:
+#   python3 -m venv tools/import/.venv
+#   tools/import/.venv/bin/pip install -r tools/import/requirements.txt
+#
+# Versions are the ones the pipeline was developed and tested against
+# (2026-11-30, Python 3.13). osmnx pulls geopandas, shapely, networkx, pandas
+# and numpy in itself; they are pinned here so a broken transitive bump shows up
+# as a diff rather than as a mystery failure months later.
+osmnx==2.2.0
+pyproj==3.8.0
+geopandas==1.2.0
+shapely==2.2.0
+networkx==3.7
+requests==2.34.2
