@@ -81,42 +81,46 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
     e.selected = e.options.find((o) => o.kind === kind)!.id;
     return loadNetwork(compileScenario(s));
   };
-  const scores = (net: Network, seed: number) => {
-    const a = new Sim(net, morning, seed);
-    const b = new Sim(baseNet, morning, seed);
-    for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
-    return scoreRuns(summarize(a), summarize(b));
+  // One (edited, baseline) pair per (layout, seed), stepped in lockstep once and shared by the
+  // overall-score tests and the per-junction tests (runs are deterministic, so sharing is exact).
+  const pairCache = new Map<string, { overall: ReturnType<typeof scoreRuns>; nodes: ReturnType<typeof scoreNodes> }>();
+  const pair = (key: string, net: Network, seed: number) => {
+    const k = `${key}/${seed}`;
+    let r = pairCache.get(k);
+    if (!r) {
+      const a = new Sim(net, morning, seed);
+      const b = new Sim(baseNet, morning, seed);
+      for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
+      r = { overall: scoreRuns(summarize(a), summarize(b)), nodes: scoreNodes(a, b) };
+      pairCache.set(k, r);
+    }
+    return r;
   };
+  const scores = (key: string, net: Network, seed: number) => pair(key, net, seed).overall;
+  const nodeScores = (key: string, net: Network, seed: number) => pair(key, net, seed).nodes;
 
   it('the unedited layout scores exactly 50', () => {
-    const s = scores(loadNetwork(compileScenario(scenario)), 1);
+    const s = scores('same', loadNetwork(compileScenario(scenario)), 1);
     expect([s.efficiency, s.happiness, s.overall]).toEqual([50, 50, 50]);
   });
 
   it('the added-lane trap (protected left at n02) scores below 45 in every seed', () => {
     const net = withNode('n02', 'signalProtectedLeft');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).overall, `seed ${seed}`).toBeLessThan(45);
+    for (const seed of [1, 2, 3]) expect(scores('n02-protectedLeft', net, seed).overall, `seed ${seed}`).toBeLessThan(45);
   });
 
   it('a left-turn lane on 1st Ave (e1b) scores above 55 in every seed', () => {
     const net = withEdge('e1b', 'leftTurnLane');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(55);
+    for (const seed of [1, 2, 3]) expect(scores('e1b-leftTurnLane', net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(55);
   });
 
   it('a roundabout at n01 scores above 60 in every seed', () => {
     const net = withNode('n01', 'roundabout');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(60);
+    for (const seed of [1, 2, 3]) expect(scores('n01-roundabout', net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(60);
   });
 
-  const nodeScores = (net: Network, seed: number) => {
-    const a = new Sim(net, morning, seed);
-    const b = new Sim(baseNet, morning, seed);
-    for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
-    return scoreNodes(a, b);
-  };
-
   it('per junction: the same layout scores 50 at every node, and uncontrolled nodes are left out', () => {
-    const ns = nodeScores(loadNetwork(compileScenario(scenario)), 1);
+    const ns = nodeScores('same', loadNetwork(compileScenario(scenario)), 1);
     expect(Object.keys(ns).length).toBeGreaterThan(0);
     for (const n of Object.values(ns)) expect(n.score).toBe(50);
     for (const [id] of Object.entries(ns)) expect(baseNet.nodes.get(id)!.control).not.toBe('none');
@@ -125,7 +129,7 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
 
   it('per junction: the roundabout at n01 scores well above 50 at n01, graded on the stop-sign table', () => {
     for (const seed of [1, 2, 3]) {
-      const n = nodeScores(withNode('n01', 'roundabout'), seed)['n01']!;
+      const n = nodeScores('n01-roundabout', withNode('n01', 'roundabout'), seed)['n01']!;
       expect(n.ready, `seed ${seed}`).toBe(true);
       expect(n.score, `seed ${seed}`).toBeGreaterThan(55);
       expect(n.edited.los).toBe(levelOfService(n.edited.avgControlDelaySec, 'roundabout'));
@@ -134,7 +138,7 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
   });
 
   it('per junction: the protected-left trap scores below 50 at n02', () => {
-    for (const seed of [1, 2, 3]) expect(nodeScores(withNode('n02', 'signalProtectedLeft'), seed)['n02']!.score, `seed ${seed}`).toBeLessThan(50);
+    for (const seed of [1, 2, 3]) expect(nodeScores('n02-protectedLeft', withNode('n02', 'signalProtectedLeft'), seed)['n02']!.score, `seed ${seed}`).toBeLessThan(50);
   });
 });
 

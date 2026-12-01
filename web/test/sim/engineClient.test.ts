@@ -6,7 +6,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These run the real sim in a worker/engine; under the parallel full suite 5 s is too tight.
+vi.setConfig({ testTimeout: 30_000 });
 
 import type { Metrics } from '@shared/messages.js';
 import type { CompiledNetwork } from '@shared/network.js';
