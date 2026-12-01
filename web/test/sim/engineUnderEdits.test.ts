@@ -335,15 +335,16 @@ describe('skip and reset after an edit', () => {
     });
 
     await client.load(networkB, morning(), SEED);
-    client.run();
+    client.run(); // queued behind the warm-up skip
     transport.advance(10_000);
 
-    // `skip` steps synchronously and does NOT start the run loop (see
-    // engine/src/host.ts EngineHost.skip) -- it posts tick/stats/metrics
-    // immediately, with no need to advance the fake clock afterwards.
+    // `skip` runs in slices on the host's timer and does not start the run
+    // loop (see engine/src/host.ts EngineHost.skip); it posts tick/stats/metrics
+    // when it finishes, so the fake clock has to advance a little.
     client.pause();
     ticks.length = 0;
     client.skip(120);
+    transport.advance(200);
     expect(ticks.length).toBeGreaterThan(0);
     const afterSkip = client.latestTick();
     expect(afterSkip).not.toBeNull();
@@ -354,7 +355,8 @@ describe('skip and reset after an edit', () => {
 
     client.reset();
     // reset re-`load`s synchronously (post -> EngineHost.handle -> load ->
-    // 'ready' -> warm-up skip), all within this call.
+    // 'ready' -> warm-up skip), which then finishes in slices.
+    transport.advance(200);
     expect(errors, `engine errors: ${errors.join('; ')}`).toEqual([]);
     const afterReset = client.latestTick();
     expect(afterReset).not.toBeNull();

@@ -18,7 +18,10 @@ import {
 } from '@shared/messages.js';
 import type { CompiledNetwork } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
-import { EngineHost, MAX_STEPS_PER_WAKE, type HostIO } from '../src/host.js';
+import { EngineHost, MAX_STEPS_PER_WAKE, SKIP_SLICE_STEPS, type HostIO } from '../src/host.js';
+import { loadNetwork } from '../src/network.js';
+import { summarize } from '../src/score.js';
+import { Sim } from '../src/sim.js';
 import { currentPath } from '../src/traffic.js';
 import { readGridRaw, readPreset } from './fixtures.js';
 
@@ -184,12 +187,131 @@ describe('running', () => {
 });
 
 describe('skip and reset', () => {
-  it('skip jumps ahead with exactly one tick, plus stats and metrics', () => {
-    const { io, send } = setup();
+  // adapted: skip now runs in slices, so it posts at most one (intermediate) tick per slice
+  // and the same single tick + stats + metrics at the end as before.
+  it('skip jumps ahead in slices, finishing with one tick, stats and metrics', () => {
+    const { io, host, send } = setup();
     io.clear();
     send({ type: 'skip', simSeconds: 300 });
-    expect(io.posts.map((p) => p.message.type)).toEqual(['tick', 'stats', 'metrics']);
-    expect(io.of('tick')[0]!.simTime).toBeCloseTo(300, 6);
+    expect(io.posts).toHaveLength(0); // nothing runs inside the message handler
+    expect(host.isSkipping).toBe(true);
+    io.advance(1);
+    expect(host.isSkipping).toBe(true); // 3000 steps need more than one 300-step slice
+    io.advance(1000);
+    expect(host.isSkipping).toBe(false);
+    expect(io.of('metrics')).toHaveLength(1);
+    expect(io.of('stats')).toHaveLength(1);
+    expect(io.posts.slice(-3).map((p) => p.message.type)).toEqual(['tick', 'stats', 'metrics']);
+    const ticks = io.of('tick');
+    expect(ticks).toHaveLength(Math.ceil(3000 / SKIP_SLICE_STEPS)); // one per slice, last is the final
+    expect(ticks.at(-1)!.simTime).toBeCloseTo(300, 6);
+  });
+
+  it('a chunked skip leaves the sim exactly where one synchronous run of steps would', () => {
+    const preset = readPreset('morning');
+    const ref = new Sim(loadNetwork(readGridRaw()), preset, 20261201);
+    for (let i = 0; i < 3000; i++) ref.step();
+    const { io, host, send } = setup();
+    send({ type: 'skip', simSeconds: 300 });
+    io.advance(1000);
+    const sim = host.current!;
+    expect(sim.steps).toBe(ref.steps);
+    expect(sim.time).toBe(ref.time);
+    expect(JSON.stringify(summarize(sim))).toBe(JSON.stringify(summarize(ref)));
+    expect(sim.cars.map((c) => [c.id, c.s, c.v])).toEqual(ref.cars.map((c) => [c.id, c.s, c.v]));
+  });
+
+  it('a chunked skip steps the baseline in lockstep, identically to a synchronous one', () => {
+    const preset = readPreset('morning');
+    const { io, host, send } = (() => {
+      const io = new FakeIO();
+      const host = new EngineHost(io);
+      host.handle({ type: 'load', network: readGridRaw(), preset, seed: 5, baseline: readGridRaw() });
+      return { io, host, send: (m: UIToEngine) => host.handle(m) };
+    })();
+    send({ type: 'skip', simSeconds: 120 });
+    io.advance(1000);
+    const ref = new Sim(loadNetwork(readGridRaw()), preset, 5);
+    for (let i = 0; i < 1200; i++) ref.step();
+    expect(host.current!.steps).toBe(1200);
+    expect(host.baselineSim!.steps).toBe(1200);
+    expect(JSON.stringify(summarize(host.baselineSim!))).toBe(JSON.stringify(summarize(ref)));
+  });
+
+  it('load during a skip cancels it: no stale slices run against the new network', () => {
+    const { io, host, send } = setup();
+    send({ type: 'skip', simSeconds: 300 });
+    io.advance(1); // one slice runs
+    send({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 7 });
+    expect(host.isSkipping).toBe(false);
+    io.clear();
+    io.advance(5000);
+    expect(io.posts).toHaveLength(0);
+    expect(host.current!.steps).toBe(0);
+  });
+
+  it('reset during a skip cancels it too', () => {
+    const { io, host, send } = setup();
+    send({ type: 'skip', simSeconds: 300 });
+    io.advance(1);
+    send({ type: 'reset' });
+    expect(host.isSkipping).toBe(false);
+    io.clear();
+    io.advance(5000);
+    expect(io.posts).toHaveLength(0);
+    expect(host.current!.steps).toBe(0);
+  });
+
+  it('run during a skip waits: playback starts only after the skip finishes, with no double-stepping', () => {
+    const { io, host, send } = setup();
+    send({ type: 'skip', simSeconds: 100 });
+    send({ type: 'run' });
+    expect(host.isRunning).toBe(true);
+    io.advance(2); // two slices: only slices are stepping, not a playback wake
+    expect(host.isSkipping).toBe(true);
+    expect(host.current!.steps).toBe(2 * SKIP_SLICE_STEPS);
+    io.advance(3); // 1000 steps = 4 slices; the 4th finishes the skip
+    expect(host.isSkipping).toBe(false);
+    expect(host.current!.steps).toBe(1000);
+    io.advance(1000); // now playback: ~10 steps at 1x
+    expect(host.current!.steps).toBeGreaterThan(1000);
+    expect(host.current!.steps).toBeLessThanOrEqual(1000 + 10 + 1);
+  });
+
+  it('run before a skip: the playback timer is parked while slices run', () => {
+    const { io, host, send } = setup();
+    send({ type: 'run' });
+    io.advance(1000);
+    const before = host.current!.steps;
+    send({ type: 'skip', simSeconds: 100 });
+    io.advance(1); // a single slice, not a wake
+    expect(host.current!.steps).toBe(before + SKIP_SLICE_STEPS);
+    io.advance(3);
+    expect(host.isSkipping).toBe(false);
+    expect(host.current!.steps).toBe(before + 1000);
+    io.advance(1000); // playback resumed afterwards
+    expect(host.current!.steps).toBeGreaterThan(before + 1000);
+  });
+
+  it('pause during a skip stops playback but lets the skip finish', () => {
+    const { io, host, send } = setup();
+    send({ type: 'skip', simSeconds: 100 });
+    send({ type: 'run' });
+    send({ type: 'pause' });
+    io.advance(5000);
+    expect(host.isSkipping).toBe(false);
+    expect(host.current!.steps).toBe(1000); // and no playback afterwards
+    expect(host.isRunning).toBe(false);
+  });
+
+  it('a second skip queues behind the first: each finishes with its own tick, stats and metrics', () => {
+    const { io, host, send } = setup();
+    io.clear();
+    send({ type: 'skip', simSeconds: 60 });
+    send({ type: 'skip', simSeconds: 30 });
+    io.advance(5000);
+    expect(host.current!.steps).toBe(900);
+    expect(io.of('metrics').map((m) => m.simTime)).toEqual([expect.closeTo(60, 6), expect.closeTo(90, 6)]);
   });
 
   it('reset restarts from empty with the same seed, giving identical ticks', () => {

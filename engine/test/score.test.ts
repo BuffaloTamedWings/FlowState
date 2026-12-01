@@ -12,6 +12,7 @@ vi.setConfig({ testTimeout: 120_000 });
 import type { EngineToUI, MetricsMessage, RunSummary } from '@shared/messages.js';
 import type { Scenario } from '@shared/scenario.js';
 import { compileScenario } from '@web/compile/index.js';
+import { drainIO } from './drainIO.js';
 import { EngineHost } from '../src/host.js';
 import { levelOfService } from '../src/metrics.js';
 import { loadNetwork, type Network } from '../src/network.js';
@@ -144,7 +145,7 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
 
 describe('the host runs the baseline and sends scores', () => {
   const posts: EngineToUI[] = [];
-  const io = { post: (m: EngineToUI) => { posts.push(m); }, now: () => 0, schedule: () => 0, cancel: () => {} };
+  const { io, drain } = drainIO((m) => { posts.push(m); });
   const metricsOf = () => posts.filter((m): m is MetricsMessage => m.type === 'metrics');
 
   it('with a baseline: steps both runs together and scores against it', () => {
@@ -152,6 +153,7 @@ describe('the host runs the baseline and sends scores', () => {
     const host = new EngineHost(io);
     host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1, baseline: readGridRaw() });
     host.handle({ type: 'skip', simSeconds: 600 });
+    drain();
     expect(host.baselineSim!.steps).toBe(host.current!.steps);
     const s = metricsOf().at(-1)!.metrics.scores!;
     expect(s.baseline).not.toBeNull();
@@ -167,6 +169,7 @@ describe('the host runs the baseline and sends scores', () => {
     const host = new EngineHost(io);
     host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1 });
     host.handle({ type: 'skip', simSeconds: 60 });
+    drain();
     expect(host.baselineSim).toBeNull();
     const s = metricsOf().at(-1)!.metrics.scores!;
     expect(s.baseline).toBeNull();
@@ -189,6 +192,7 @@ describe('the host runs the baseline and sends scores', () => {
       const host = new EngineHost(io);
       host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 3, baseline: readGridRaw() });
       host.handle({ type: 'skip', simSeconds: 300 });
+    drain();
       return JSON.stringify(metricsOf().at(-1)!.metrics.scores);
     };
     expect(run()).toBe(run());

@@ -49,6 +49,12 @@ export interface HostIO {
 export const WAKE_MS = 1000 / 60;
 /** Most steps run in one wake (2 s of sim at 4× and 60 wakes/s is ~0.67 steps/wake normally). */
 export const MAX_STEPS_PER_WAKE = 20;
+/** Most steps a `skip` runs before yielding to the event loop... */
+export const SKIP_SLICE_STEPS = 300;
+/** ...or this many real milliseconds, whichever comes first (a slice always runs at least one step). */
+export const SKIP_SLICE_MS = 30;
+/** Real ms between skip slices: lets queued messages (pause, load, ...) run in between. */
+export const SKIP_YIELD_MS = 1;
 /** Deceleration harder than this sets the braking flag (m/s²). */
 export const BRAKING_ACCEL = -0.5;
 /** Below this speed the stopped flag is set (m/s). */
@@ -68,6 +74,13 @@ export class EngineHost {
   private lastWake = 0;
   /** Sim seconds owed to real time but not yet stepped. */
   private owed = 0;
+  /**
+   * Pending `skip`s, in arrival order, as steps still to run. The head is the
+   * one in flight. Skips run in slices on `skipTimer` so the worker keeps
+   * answering messages; playback never steps while any are pending.
+   */
+  private skipQueue: number[] = [];
+  private skipTimer: unknown = null;
 
   constructor(private readonly io: HostIO) {}
 
@@ -102,8 +115,14 @@ export class EngineHost {
     return this.sim;
   }
 
+  /** True while a `skip` is still running (or queued). */
+  get isSkipping(): boolean {
+    return this.skipQueue.length > 0;
+  }
+
   private load(msg: LoadMessage): void {
     this.pause();
+    this.cancelSkips();
     this.sim = null;
     this.baseline = null;
     const net = loadNetwork(msg.network);
@@ -125,6 +144,11 @@ export class EngineHost {
     if (!this.sim) return this.fail('run before load');
     if (this.running) return;
     this.running = true;
+    if (this.isSkipping) return; // playback starts when the skip finishes (see `skipSlice`)
+    this.startPlayback();
+  }
+
+  private startPlayback(): void {
     this.lastWake = this.io.now();
     this.owed = 0;
     this.timer = this.io.schedule(this.wake, WAKE_MS);
@@ -160,10 +184,54 @@ export class EngineHost {
   private skip(simSeconds: number): void {
     if (!this.sim) return this.fail('skip before load');
     const steps = Math.max(0, Math.round(simSeconds / SIM_DT));
-    for (let i = 0; i < steps; i++) this.step(false);
+    if (steps === 0 && !this.isSkipping) return this.postSkipDone();
+    this.skipQueue.push(steps);
+    if (this.skipQueue.length > 1) return; // already slicing; this one runs after the others
+    // A playback timer must not step the sim alongside the slices; `running` stays set
+    // and playback resumes once the queue drains.
+    if (this.timer !== null) this.io.cancel(this.timer);
+    this.timer = null;
+    this.skipTimer = this.io.schedule(this.skipSlice, SKIP_YIELD_MS);
+  }
+
+  /** Runs one slice of the head skip, then yields. Same steps in the same order as one long loop. */
+  private readonly skipSlice = (): void => {
+    this.skipTimer = null;
+    if (!this.sim || this.skipQueue.length === 0) return;
+    try {
+      const t0 = this.io.now();
+      let n = 0;
+      while (this.skipQueue[0]! > 0 && n < SKIP_SLICE_STEPS) {
+        this.step(false);
+        this.skipQueue[0]!--;
+        n++;
+        if (this.io.now() - t0 >= SKIP_SLICE_MS) break;
+      }
+      if (this.skipQueue[0]! > 0) {
+        this.postTick(); // at most one per slice, so cars visibly move while warming up
+      } else {
+        this.skipQueue.shift();
+        this.postSkipDone();
+      }
+    } catch (err) {
+      this.fail(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    if (this.skipQueue.length > 0) this.skipTimer = this.io.schedule(this.skipSlice, SKIP_YIELD_MS);
+    else if (this.running) this.startPlayback();
+  };
+
+  /** What the old synchronous skip posted at its end. */
+  private postSkipDone(): void {
     this.postTick();
     this.postStats();
     this.postMetrics();
+  }
+
+  private cancelSkips(): void {
+    if (this.skipTimer !== null) this.io.cancel(this.skipTimer);
+    this.skipTimer = null;
+    this.skipQueue = [];
   }
 
   /** One sim step, plus whatever messages fall due. */
@@ -220,6 +288,7 @@ export class EngineHost {
 
   private fail(message: string): void {
     this.pause();
+    this.cancelSkips();
     this.io.post({ type: 'error', message }, []);
   }
 }

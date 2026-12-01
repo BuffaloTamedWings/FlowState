@@ -70,6 +70,10 @@ export interface PanelState {
   carCount: number;
   /** An error (from a failed edit/compile) or informational note to show, or null for none. */
   message: string | null;
+  /** The engine is still fast-forwarding to the demand peak (load's warm-up skip). */
+  warmingUp?: boolean;
+  /** Any skip in flight, warm-up or the player's own. */
+  skipping?: boolean;
 
   presets: PanelPreset[];
   /** The preset the next Run will use, or null before any preset has loaded. */
@@ -120,6 +124,7 @@ export class Panel {
   private readonly presetEl: HTMLElement;
   private readonly speedEl: HTMLElement;
   private readonly skipButton: HTMLButtonElement;
+  private readonly warmupEl: HTMLElement;
   private readonly resetButton: HTMLButtonElement;
   private readonly heatmapButton: HTMLButtonElement;
   private readonly scoreEl: HTMLElement;
@@ -144,6 +149,7 @@ export class Panel {
 
     this.optionsEl = el('div', 'panel-options');
     this.messageEl = el('div', 'panel-message');
+    this.warmupEl = el('div', 'panel-warmup');
 
     const controls = el('div', 'panel-controls');
     this.runButton = el('button', 'panel-button panel-run');
@@ -185,6 +191,7 @@ export class Panel {
       this.presetEl,
       this.optionsEl,
       this.messageEl,
+      this.warmupEl,
       controls,
       this.speedEl,
       secondRow,
@@ -252,6 +259,13 @@ export class Panel {
 
     this.messageEl.textContent = state.message ?? '';
     this.messageEl.style.display = state.message ? 'block' : 'none';
+
+    this.warmupEl.textContent = state.warmingUp
+      ? 'Warming up\u2026 skipping ahead to peak demand'
+      : state.skipping
+        ? 'Skipping ahead\u2026'
+        : '';
+    this.warmupEl.style.display = state.warmingUp || state.skipping ? 'block' : 'none';
 
     this.runButton.textContent = state.running ? 'Pause' : state.dirty ? 'Run (restart)' : 'Run';
     this.revertButton.disabled = state.running;

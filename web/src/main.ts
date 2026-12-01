@@ -171,7 +171,10 @@ const panel = new Panel(document.body, {
   onRevertAll: () => revertAll(),
   onSelectPreset: (presetId) => selectPreset(presetId),
   onSetSpeed: (next) => setSpeed(next),
-  onSkip: () => client?.skip(300),
+  onSkip: () => {
+    client?.skip(300);
+    renderPanel();
+  },
   onReset: () => {
     completedTripCount = 0;
     completedTripTimeSum = 0;
@@ -313,6 +316,8 @@ function renderPanel(): void {
     simTime: client?.simTime ?? 0,
     carCount: client?.carCount ?? 0,
     message: panelMessage,
+    warmingUp: client?.warmingUp ?? false,
+    skipping: client?.skipping ?? false,
     presets,
     presetId: currentPreset?.id ?? null,
     speed,

@@ -62,9 +62,27 @@ export class EngineClient {
    */
   private warmupOverrideSec: number | null = null;
 
+  /**
+   * One entry per `skip` sent and not yet answered, `true` if it is the load's
+   * warm-up. The host runs skips in slices and posts exactly one `metrics`
+   * when each finishes (in order), so the first `metrics` after a skip is its
+   * completion -- no extra protocol message needed. Cleared on `ready`/`error`.
+   */
+  private pendingSkips: boolean[] = [];
+
   simTime = 0;
   carCount = 0;
   running = false;
+
+  /** True from the warm-up skip being sent until the engine reports it finished. */
+  get warmingUp(): boolean {
+    return this.pendingSkips.includes(true);
+  }
+
+  /** True while any skip (warm-up or the player's) is still in flight. */
+  get skipping(): boolean {
+    return this.pendingSkips.length > 0;
+  }
 
   constructor(options: EngineClientOptions) {
     this.transport = options.transport;
@@ -118,6 +136,11 @@ export class EngineClient {
   }
 
   skip(simSeconds: number): void {
+    this.sendSkip(simSeconds, false);
+  }
+
+  private sendSkip(simSeconds: number, warmup: boolean): void {
+    this.pendingSkips.push(warmup);
     this.post({ type: 'skip', simSeconds });
   }
 
@@ -163,10 +186,12 @@ export class EngineClient {
         this.onStatsCb?.(message.simTime, message.buf);
         return;
       case 'metrics':
+        this.pendingSkips.shift(); // a no-op during playback, when nothing is pending
         this.onMetricsCb?.(message.simTime, message.metrics);
         return;
       case 'error':
         this.running = false;
+        this.pendingSkips = [];
         this.onErrorCb?.(message.message);
         return;
     }
@@ -183,6 +208,7 @@ export class EngineClient {
     this.simTime = 0;
     this.carCount = 0;
     this.running = false;
+    this.pendingSkips = []; // a re-load cancels any skip still in flight
     const waiter = this.readyWaiters.shift();
     waiter?.();
     this.applyWarmup();
@@ -236,7 +262,7 @@ export class EngineClient {
     if (this.warmupMode === 'skip') {
       const target = warmupTargetSec(this.lastPreset, this.warmupOverrideSec);
       this.warmupOverrideSec = null;
-      if (target > 0) this.skip(target);
+      if (target > 0) this.sendSkip(target, true);
       return;
     }
     this.warmupOverrideSec = null;
