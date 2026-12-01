@@ -38,7 +38,6 @@ import { edgeOptionsFor, nodeOptionsFor } from './ui/options.js';
 import { heatmapGate, heatmapToggle, shouldRefreshHeatmap } from './ui/heatmapGate.js';
 import { nodesWithLeftTurns } from './ui/leftTurns.js';
 import { decideRunAction } from './ui/runController.js';
-import { findSubgroup, setGroupHighlighted } from './ui/highlight.js';
 import { isClick, pick, toNdc, type PointerPos } from './ui/picking.js';
 import { Panel, type PanelMetrics, type PanelPreset, type PanelSelectionInfo, type PanelState } from './ui/panel.js';
 import { createTuningPanel } from './ui/tuningPanel.js';
@@ -474,18 +473,12 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const ndc = toNdc(e.clientX, e.clientY, rect);
   const result = pick(ndc, camera, networkGroup);
 
-  const previous = selection;
   selection = result ? { kind: result.kind, id: result.id } : null;
   panelMessage = null;
-
-  if (previous && networkGroup) {
-    const prevGroup = findSubgroup(networkGroup, previous.kind, previous.id);
-    if (prevGroup) setGroupHighlighted(prevGroup, false);
-  }
-  if (selection && networkGroup) {
-    const group = findSubgroup(networkGroup, selection.kind, selection.id);
-    if (group) setGroupHighlighted(group, true);
-  }
+  // One call does both halves: the view drops the old highlight mesh and
+  // builds a new one. Nothing is re-tinted, because a merged tile cannot be
+  // tinted per element (see `networkView.ts`).
+  networkView?.setSelection(selection);
 
   renderPanel();
 });

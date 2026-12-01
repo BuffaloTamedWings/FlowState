@@ -49,8 +49,8 @@ export { buildingShade, buildScenery } from './scenery.js';
 export type { GroundView } from './ground.js';
 export { buildGround } from './ground.js';
 
-export type { NetworkView, PickTag } from './networkView.js';
-export { buildNetworkView } from './networkView.js';
+export type { NetworkView, PickRange, PickTag } from './networkView.js';
+export { TILE_SIZE, buildNetworkView, pickRangesOf } from './networkView.js';
 
 export { frameBounds } from './camera.js';
 

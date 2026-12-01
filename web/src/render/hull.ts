@@ -4,7 +4,7 @@
  */
 
 import type { Point2, Polygon } from '@shared/common.js';
-import type { CompiledNetwork } from '@shared/network.js';
+import type { CompiledNetwork, CompiledPath, ConnectorPath } from '@shared/network.js';
 import { isConnectorPath } from '@shared/network.js';
 
 function cross(o: Point2, a: Point2, b: Point2): number {
@@ -68,17 +68,47 @@ export function convexHull(points: Point2[]): Polygon {
 }
 
 /**
+ * The two lookups `nodeFootprint` needs, built once instead of per node.
+ *
+ * Both used to be rebuilt inside `nodeFootprint` on every call: a `Map` of all
+ * 4,609 paths and a full scan for this node's connectors. Called once per node
+ * while building the network view, that is 1.4 M map insertions on downtown
+ * and was the single biggest cost in `buildNetworkView` (`docs/perf-plan.md`
+ * item 2). Pass one in when footprinting more than one node.
+ */
+export interface FootprintIndex {
+  pathsById: Map<string, CompiledPath>;
+  connectorsByNode: Map<string, ConnectorPath[]>;
+}
+
+export function buildFootprintIndex(network: CompiledNetwork): FootprintIndex {
+  const pathsById = new Map<string, CompiledPath>();
+  const connectorsByNode = new Map<string, ConnectorPath[]>();
+  for (const path of network.paths) {
+    pathsById.set(path.id, path);
+    if (!isConnectorPath(path)) continue;
+    const arr = connectorsByNode.get(path.node);
+    if (arr) arr.push(path);
+    else connectorsByNode.set(path.node, [path]);
+  }
+  return { pathsById, connectorsByNode };
+}
+
+/**
  * Convex hull of every point of every connector `debugPolyline` at `nodeId`,
  * plus the last point of each incoming lane and the first point of each
  * outgoing lane of those connectors. Returns `[]` if the node has no
  * connectors (does not throw).
  */
-export function nodeFootprint(network: CompiledNetwork, nodeId: string): Polygon {
-  const pathsById = new Map(network.paths.map((p) => [p.id, p]));
+export function nodeFootprint(
+  network: CompiledNetwork,
+  nodeId: string,
+  index: FootprintIndex = buildFootprintIndex(network),
+): Polygon {
+  const { pathsById } = index;
   const points: Point2[] = [];
 
-  for (const path of network.paths) {
-    if (!isConnectorPath(path) || path.node !== nodeId) continue;
+  for (const path of index.connectorsByNode.get(nodeId) ?? []) {
     if (path.debugPolyline) {
       for (const p of path.debugPolyline) points.push(p);
     }

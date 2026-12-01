@@ -101,7 +101,48 @@ capacity.
 
 ---
 
-## 2. The network view is ~7,000 objects holding 106 k triangles
+## 2. The network view is ~7,000 objects holding 106 k triangles — **done**
+
+> **Fixed.** `networkView.ts` now builds geometry as flat **pieces** (plain
+> typed arrays) and merges them into one object per **(400 m tile, material)**
+> bucket. Measured:
+>
+> | | test grid | downtown |
+> |---|---|---|
+> | drawn objects (~draw calls) | 243 -> **19** | 7,040 -> **140** |
+> | `buildNetworkView` CPU | 6 ms | 118 ms -> **45 ms** |
+> | re-merge after a one-edge edit | 0.8 ms | **6.5 ms** |
+>
+> Tiles rather than one global merge per material, so frustum culling still
+> works (a 400 m bucket has a real bounding sphere) and a one-edge edit
+> re-merges only the buckets its pieces touch. Tile size was measured: 200 m
+> gives 420 objects, 300 m 208, 400 m 140, 600 m 90 -- 400 m is the knee.
+>
+> Two things the merge broke, and what replaced them:
+>
+> - **Picking.** There is no longer one object per lane to hang `userData.pick`
+>   on, so each merged surface mesh carries `userData.pickRanges`: a triangle
+>   range -> `PickTag` table that `picking.ts` resolves off `hit.faceIndex`.
+>   Exact, elevation included, and it raycasts 140 objects instead of 7,040 --
+>   which is also the laggy-click fix. (A 2D hit test, as originally planned,
+>   would have needed a ground-plane projection and gone wrong on the ramps.)
+> - **Highlighting.** `ui/highlight.ts` is deleted; a merged tile cannot be
+>   re-tinted per element. `networkView.setSelection(tag)` builds one throwaway
+>   mesh from the selected element's pieces instead, and rebuilds it after an
+>   edit so it never shows stale geometry.
+>
+> Boundary lines are merged too (2,121 `LineSegments` -> ~100), and are now
+> unpickable -- a line piece has no triangles to attribute a pick to, and the
+> lane ribbon directly under it answers for the same edge.
+>
+> Most of the 73 ms CPU saving was not the merge at all: `nodeFootprint` built
+> a `Map` of all 4,609 paths **per node** (295 x 4,609 insertions), and
+> `nodePieces` re-filtered every path per node. Both now share one
+> `FootprintIndex` built once per repopulate (`hull.ts`).
+>
+> The original diagnosis follows.
+
+### Diagnosis
 
 | | test grid | downtown |
 |---|---|---|
@@ -161,5 +202,7 @@ Expect draw calls **7,040 -> ~50** and the load stall to roughly vanish.
 
 ## Order
 
-1 done, 2 next. They are independent and both mechanical; 1 is the smaller change and
-the bigger win. 3 can ride along with either.
+1 and 2 are done. **3 is still open** -- the shadow frustum, the congestion
+grid cell size. Neither affects frame rate much; the shadow one is a look fix
+(downtown shadows currently read as mush) and the grid one only costs while
+the heatmap is on.
