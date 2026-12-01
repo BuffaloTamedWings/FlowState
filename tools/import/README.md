@@ -142,12 +142,14 @@ runs must produce the same file). Ported from `edge_options` /
 Four eligibility gates are stricter than the PRD's table, each because the
 measured data needed it:
 
-- **`leftTurnLane` only where a left turn plausibly exists.** The option pins
-  the new lane to `turns: ["left"]`, and a pin with no matching movement is
-  worse than no option: the lane gets no connector at all. The angle is
-  estimated on the centerline 20 m back from the node, which is not what the
-  compile step measures, so this is a filter and not a guarantee -- the sweep
-  catches the rest.
+- **`leftTurnLane` only where a left turn plausibly exists.** Now a *menu*
+  filter, not a correctness one: offering "add a left-turn lane" at a T
+  junction with no left turn is a nonsense option, though it compiles fine.
+  It used to be correctness -- an unsatisfiable pin left the lane with no
+  connector at all -- until `assignTurns` learned to discard a pin nothing
+  can satisfy (`web/src/compile/movements.ts`). The angle is still only
+  estimated, on the centerline 20 m back from the node, so the gate can be
+  loosened freely now without risking a stranded lane.
 - **`twoWay` only where the new direction connects at both ends.** In a
   one-way grid the new direction often leaves a junction where nothing is
   going its way and arrives at one it cannot leave. 34 of 177 candidates.
@@ -245,7 +247,18 @@ reads and drops.
 That file is **generated** -- it carries each element's OSM ids, and an entry
 whose ids no longer match is ignored (and counted) rather than applied, since
 it is a cache that can be regenerated, not a hand fix worth crashing over.
-Current contents: 15 `leftTurnLane` and 15 `twoWay`.
+Current contents: **11 `twoWay`, and no `leftTurnLane` at all.** Every
+`leftTurnLane` entry it used to carry (21 of them, at the last count before
+the fix) was an artifact of the unsatisfiable-pin bug; the sweep now reports
+`leftTurnLane 162 options clean`. The remaining `twoWay` entries are a
+genuinely different problem -- a new travel direction that cannot connect at
+both ends.
+
+Note that `--write` **merges and never overwrites**, which is right while
+options are being dropped (dropping one lets the rotation pull in another)
+but means a fixed compile bug cannot release its old entries. Clear
+`entries` to `[]` and re-run the loop when that happens; it reconverged in
+two passes here.
 
 `carFree` and `oneWay` are left alone deliberately. Neither breaks anything
 on its own; closing or reversing *two adjoining* streets at once can strand a

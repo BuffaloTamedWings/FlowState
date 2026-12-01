@@ -1096,11 +1096,10 @@ def build_lanes(sec, road_class):
     # **`turn:lanes` is deliberately not emitted as `Lane.turns`.** The tag
     # describes the approach to one specific junction, but a simplified edge
     # here spans several, so the pin is attached to the wrong end as often as
-    # the right one. And a pin that disagrees with the movements that actually
-    # exist is not merely ignored: `assignTurns` intersects a lane's `turns`
-    # with the available movements and treats the result as covered even when
-    # it is empty, so the lane gets no connector at all and validation reports
-    # it as a dead end. That cost 9 of the first run's 42 errors.
+    # the right one. That cost 9 of the first run's 42 errors, back when an
+    # unsatisfiable pin stranded its lane; `assignTurns` now discards such a
+    # pin, so the failure mode is a silently ignored tag rather than a dead
+    # end -- still a good reason not to emit it, just a milder one.
     #
     # The compile step assigns turns itself, from real geometry, and does it
     # better. `parse_turn_lanes` stays because the option-catalog pass needs
@@ -1906,12 +1905,17 @@ def left_turn_exists(w: Work, sid, nid, classes) -> bool:
     Whether some approach-to-exit pair at `nid` is plausibly a left turn.
 
     **downtown.** The PRD offers `leftTurnLane` wherever a direction "ends at
-    an intersection", but the option pins the new lane to `turns: ["left"]`,
-    and a pin with no matching movement is worse than no option at all:
-    `assignTurns` intersects the pin with the movements that exist and treats
-    the result as covered even when it is empty, so the lane gets no
-    connector and the network fails validation. Downtown has plenty of T
-    junctions and one-way pairs where no left exists.
+    an intersection", and downtown has plenty of T junctions and one-way
+    pairs where no left turn exists. Offering "add a left-turn lane" there is
+    a nonsense menu item: the new lane compiles, but it behaves as an
+    ordinary lane because there is no left turn to pin it to.
+
+    This used to be a *correctness* gate, not a UX one -- an unsatisfiable
+    pin left the lane with no connector at all and failed validation. That is
+    fixed (`web/src/compile/movements.ts`, `assignTurns` now discards a pin
+    nothing can satisfy), which is what let the sweep's `leftTurnLane`
+    blocklist go from 21 entries to zero. The gate stays for the menu's sake,
+    so it can be loosened freely now without risking a stranded lane.
 
     The angle is measured on the centerline, 20 m back from the node, so it
     is an estimate -- the compile step measures the lane polyline, which is
