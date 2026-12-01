@@ -5,7 +5,7 @@ import type { Metrics, PlaybackSpeed } from '@shared/messages.js';
 import { isConnectorPath, isLanePath, type CompiledNetwork } from '@shared/network.js';
 import { PRESET_IDS, type Preset } from '@shared/preset.js';
 import type { Edge, Node, Scenario } from '@shared/scenario.js';
-import { compileScenario } from '@web/compile/index.js';
+import { compiledBaseline, compiledNetwork } from '@web/ui/compileCache.js';
 import {
   applyLighting,
   buildGround,
@@ -344,7 +344,7 @@ function applySelection(optionId: string): void {
     if (previous === optionId) return;
     try {
       layoutState.selectEdgeOption(edge.id, optionId);
-      const network = compileScenario(layoutState.scenario);
+      const network = compiledNetwork(layoutState);
       networkView.rebuild(layoutState.scenario, network, { edges: [edge.id], nodes: [edge.from, edge.to] });
     } catch (err: unknown) {
       layoutState.selectEdgeOption(edge.id, previous);
@@ -357,7 +357,7 @@ function applySelection(optionId: string): void {
     if (previous === optionId) return;
     try {
       layoutState.selectNodeOption(node.id, optionId);
-      const network = compileScenario(layoutState.scenario);
+      const network = compiledNetwork(layoutState);
       networkView.rebuild(layoutState.scenario, network, { edges: [], nodes: [node.id] });
     } catch (err: unknown) {
       layoutState.selectNodeOption(node.id, previous);
@@ -373,7 +373,7 @@ function revertAll(): void {
   if (client?.running) return;
   panelMessage = null;
   layoutState.revertAll();
-  const network = compileScenario(layoutState.scenario);
+  const network = compiledNetwork(layoutState);
   networkView.rebuild(layoutState.scenario, network, {
     edges: layoutState.scenario.edges.map((e) => e.id),
     nodes: layoutState.scenario.nodes.map((n) => n.id),
@@ -455,12 +455,12 @@ async function runOrPause(): Promise<void> {
     const samePreset = lastRunPresetId !== null && lastRunPresetId === currentPreset.id;
     client.setWarmupTarget(samePreset && client.simTime > 0 ? client.simTime : null);
 
-    const network = compileScenario(layoutState.scenario);
+    const network = compiledNetwork(layoutState);
     // Scoring (PRD §9.2) needs the real layout to compare against, so an
     // edited scenario is compiled twice and the engine runs both in lockstep.
     // Only when it *is* edited: an untouched layout would score exactly 50 on
     // every part, and the second sim would be pure cost for no information.
-    const baseline = layoutState.isEdited() ? compileScenario(layoutState.baselineScenario()) : undefined;
+    const baseline = layoutState.isEdited() ? compiledBaseline(layoutState) : undefined;
     swapSimNetwork(network);
     recreateCongestionField(network);
     completedTripCount = 0;
@@ -597,7 +597,7 @@ subscribeTheme((change) => {
     // ribbons, so a structural change has to rebuild it too.
     if (networkView && layoutState) {
       try {
-        const network = compileScenario(layoutState.scenario);
+        const network = compiledNetwork(layoutState);
         networkView.rebuild(layoutState.scenario, network, {
           edges: layoutState.scenario.edges.map((e) => e.id),
           nodes: layoutState.scenario.nodes.map((n) => n.id),
@@ -643,7 +643,7 @@ async function loadScenario(): Promise<void> {
   attribution = scenario.meta.attribution;
 
   try {
-    const network = compileScenario(layoutState.scenario);
+    const network = compiledNetwork(layoutState);
     const lanePaths = network.paths.filter(isLanePath).length;
     const connectorPaths = network.paths.filter(isConnectorPath).length;
 
