@@ -6,10 +6,27 @@
   "picks a different alternative instead."
  ],
  "scenario": "data/scenarios/downtown-dallas.scenario.json",
- "generated": "2026-11-30",
+ "generated": "2026-12-01",
  "entries": [
   {
-   "element": "e0054",
+   "element": "e0003",
+   "drop": "leftTurnLane",
+   "why": "1 dead-end-lane error(s) when selected on its own",
+   "osmIds": [
+    "915475792"
+   ]
+  },
+  {
+   "element": "e0026",
+   "drop": "leftTurnLane",
+   "why": "1 dead-end-lane error(s) when selected on its own",
+   "osmIds": [
+    "1037060915",
+    "1421927178"
+   ]
+  },
+  {
+   "element": "e0047",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -17,33 +34,15 @@
    ]
   },
   {
-   "element": "e0089",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "1148933091",
-    "419791240",
-    "599487826"
-   ]
-  },
-  {
-   "element": "e0128",
+   "element": "e0092",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
-    "453531014"
+    "9972551"
    ]
   },
   {
-   "element": "e0170",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "90990514"
-   ]
-  },
-  {
-   "element": "e0171",
+   "element": "e0156",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -51,7 +50,7 @@
    ]
   },
   {
-   "element": "e0175",
+   "element": "e0160",
    "drop": "twoWay",
    "why": "1 unreachable-lane error(s) when selected on its own",
    "osmIds": [
@@ -59,15 +58,7 @@
    ]
   },
   {
-   "element": "e0182",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "441530288"
-   ]
-  },
-  {
-   "element": "e0184",
+   "element": "e0169",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -75,7 +66,7 @@
    ]
   },
   {
-   "element": "e0190",
+   "element": "e0175",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -84,15 +75,15 @@
    ]
   },
   {
-   "element": "e0193",
+   "element": "e0176",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
-    "10007095"
+    "579192649"
    ]
   },
   {
-   "element": "e0246",
+   "element": "e0230",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -100,7 +91,15 @@
    ]
   },
   {
-   "element": "e0296",
+   "element": "e0245",
+   "drop": "twoWay",
+   "why": "1 unreachable-lane error(s) when selected on its own",
+   "osmIds": [
+    "590144606"
+   ]
+  },
+  {
+   "element": "e0278",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -111,7 +110,7 @@
    ]
   },
   {
-   "element": "e0316",
+   "element": "e0298",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -119,40 +118,16 @@
    ]
   },
   {
-   "element": "e0341",
+   "element": "e0347",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
-    "601405801"
+    "10011777",
+    "1031944947"
    ]
   },
   {
-   "element": "e0355",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "10011403"
-   ]
-  },
-  {
-   "element": "e0362",
-   "drop": "twoWay",
-   "why": "1 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "529662953",
-    "9972553"
-   ]
-  },
-  {
-   "element": "e0379",
-   "drop": "twoWay",
-   "why": "2 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "9984089"
-   ]
-  },
-  {
-   "element": "e0401",
+   "element": "e0378",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -160,15 +135,15 @@
    ]
   },
   {
-   "element": "e0417",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
+   "element": "e0379",
+   "drop": "twoWay",
+   "why": "2 dead-end-lane error(s) when selected on its own",
    "osmIds": [
-    "90307414"
+    "613143293"
    ]
   },
   {
-   "element": "e0419",
+   "element": "e0396",
    "drop": "twoWay",
    "why": "2 unreachable-lane error(s) when selected on its own",
    "osmIds": [
@@ -177,7 +152,7 @@
    ]
   },
   {
-   "element": "e0428",
+   "element": "e0404",
    "drop": "twoWay",
    "why": "1 unreachable-lane error(s) when selected on its own",
    "osmIds": [
@@ -185,7 +160,7 @@
    ]
   },
   {
-   "element": "e0454",
+   "element": "e0429",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -193,24 +168,16 @@
    ]
   },
   {
-   "element": "e0476",
-   "drop": "leftTurnLane",
+   "element": "e0493",
+   "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
-    "918153604"
+    "419040594",
+    "613143290"
    ]
   },
   {
-   "element": "e0519",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "935247129",
-    "935247130"
-   ]
-  },
-  {
-   "element": "e0529",
+   "element": "e0499",
    "drop": "twoWay",
    "why": "1 unreachable-lane error(s) when selected on its own",
    "osmIds": [
@@ -218,7 +185,7 @@
    ]
   },
   {
-   "element": "e0532",
+   "element": "e0502",
    "drop": "leftTurnLane",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -226,7 +193,7 @@
    ]
   },
   {
-   "element": "e0532",
+   "element": "e0502",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
@@ -234,23 +201,7 @@
    ]
   },
   {
-   "element": "e0542",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "569001408"
-   ]
-  },
-  {
-   "element": "e0556",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "90307397"
-   ]
-  },
-  {
-   "element": "e0559",
+   "element": "e0524",
    "drop": "twoWay",
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
