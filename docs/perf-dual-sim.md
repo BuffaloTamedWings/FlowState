@@ -3,6 +3,14 @@
 **Status:** measured 2026-12-01 on downtown Dallas at ~1000 vehicles. Reproduce with
 `npx tsx tools/perf-dual-sim.ts` (add `--preset night`).
 
+**Update, same day:** fixes 1 and 3 below are built on `performance-changes`
+(`b529e7f`, `b84a7dd`). The warm-up skip no longer freezes the worker: the
+longest uninterrupted block is now **84 ms unedited / 140 ms edited** instead of
+9.1 s / 19.2 s. The total warm-up time is unchanged (+2–5%), so fix 2 is still
+the only thing that would shorten an edited Run. The measurements and code
+excerpts below describe the code *before* those fixes; see
+[After the fixes](#after-the-fixes) for what changed.
+
 ## The symptom
 
 Running the simulation as-is is smooth. Changing a layout element and running again is
@@ -114,7 +122,7 @@ Two things to get right when building it:
 
 ## Other fixes, in the order I'd do them
 
-**1. Chunk the warm-up skip.** The largest single win and it is independent of the
+**1. Chunk the warm-up skip.** *(Done — see [After the fixes](#after-the-fixes).)* The largest single win and it is independent of the
 baseline, because it also fixes the 7.6 s unedited freeze. Break `skip` into slices of a
 few hundred steps across successive timer callbacks, and post progress so the UI can
 show a warming-up state instead of appearing hung. This alone turns both the 7.6 s and
@@ -123,7 +131,8 @@ the 16.1 s freeze into something the player can watch happen.
 **2. Precompute the baseline**, as above. After chunking, this is what takes the edited
 Run from 2× the unedited warm-up back to 1×.
 
-**3. Stop recompiling the whole scenario on every option click.** `main.ts:329` and
+**3. Stop recompiling the whole scenario on every option click.** *(Partly done —
+see [After the fixes](#after-the-fixes).)* `main.ts:329` and
 `main.ts:342` call `compileScenario(layoutState.scenario)` on each pick — a **43–58 ms**
 full-downtown compile on the main thread, synchronously, inside the click handler,
 before the geometry rebuild that follows it. If the lag the player feels is while
@@ -144,10 +153,84 @@ above say it is not the worker.
 parallel rather than in series, freeze back to ~8 s, scores still exact and still live.
 More moving parts than precomputing for the same outcome, which is why it is last.
 
+## After the fixes
+
+Built on `performance-changes`, 2026-12-01. Re-measured with
+`tools/perf-dual-sim.ts` (updated to drive the sliced skip), downtown, morning,
+9000 warm-up steps:
+
+| | longest worker block before | after | warm-up wall time before | after |
+|---|---|---|---|---|
+| unedited | 9.1 s | 84 ms | 9.1 s | 9.6 s (278 slices) |
+| edited, baseline ON | 19.2 s | 140 ms | 19.2 s | 19.6 s (546 slices) |
+| edited, baseline OFF | 9.7 s | 88 ms | 9.7 s | 9.8 s |
+
+(These are from a different run than the table at the top, so the "before" column
+is a little higher than the 7.6 s / 16.1 s measured earlier. Typical slices are
+~30 ms; the 140 ms is an outlier.)
+
+### Fix 1: the warm-up skip runs in slices (`engine/src/host.ts`)
+
+```ts
+// SKIP_SLICE_STEPS = 300, SKIP_SLICE_MS = 30, SKIP_YIELD_MS = 1
+private skip(simSeconds: number): void {
+  ...
+  this.skipQueue.push(steps);
+  if (this.skipQueue.length > 1) return;          // queue behind the one in flight
+  if (this.timer !== null) this.io.cancel(this.timer); // park playback
+  this.skipTimer = this.io.schedule(this.skipSlice, SKIP_YIELD_MS);
+}
+```
+
+- Each slice runs up to 300 steps or 30 ms of real time, whichever comes first,
+  then yields for 1 ms so queued `pause` / `load` / `reset` messages get through.
+- Each slice posts at most one tick, so cars fill in visibly during warm-up. The
+  last slice posts the same tick + stats + metrics the old synchronous skip did.
+- Same steps, same order: the final state is identical to the old loop (tested
+  against plain `sim.step()`, baseline included). Determinism is unaffected.
+- `load`, `reset` and errors cancel an in-flight skip and the queue. `run` during
+  a skip sets `running` but playback only starts once the queue drains, so the
+  playback timer and the slices never step the sim together. `pause` stops
+  playback; the skip still finishes. Further `skip`s queue.
+- No protocol change. The client sets `warmingUp` from sending the warm-up skip
+  until its `metrics` arrives (`skipping` covers any skip), and the panel shows
+  "Warming up… skipping ahead to peak demand" / "Skipping ahead…".
+- The stub engine (`?engine=stub`) still skips synchronously.
+
+What it does **not** do: shorten the warm-up. It is the same 9 s / 19 s of
+work, now spread out so the page stays live and the player watches the city
+fill. Shortening an edited Run still needs fix 2 (or fix 5).
+
+### Fix 3: compiles are cached by selection (`web/src/ui/compileCache.ts`)
+
+The click-time compile turned out to be needed: `networkView.rebuild` uses the
+compiled paths of the touched edge/node, so it can't just move to Run. Instead,
+`compiledNetwork(layoutState)` memoizes `compileScenario` per `LayoutState`,
+keyed by `layoutState.hash()` (last 8 layouts), and `compiledBaseline` compiles
+the all-"Current" layout once per scenario. Every `compileScenario` call in
+`main.ts` (both click paths, revert all, Run, theme rebuild, startup) goes
+through it.
+
+- N picks then Run used to cost N + 2 compiles; now N + 1 (Run reuses the last
+  pick's compile, the baseline is compiled once and kept).
+- Reverting, or going back to a layout already seen, compiles nothing.
+- **A pick of a new option still compiles once (40–75 ms on downtown).** Removing
+  that needs an incremental compile of the touched element, which was not built.
+  If clicking through options still feels slow, that is the remaining cost.
+- Tested: the cached network equals a plain compile for every option of every
+  unlocked edge and node on the test grid; the golden compile test still passes.
+
+### Still open
+
+Fix 2 (precompute the baseline) is now harder than described above: since the
+per-intersection scores (`b198677`), `scoreNodes` reads every junction's metrics
+from a live baseline `Sim`, so the precomputed table would need per-node samples
+too (much larger than 72 KB per preset), and `scoreNodes` would have to read from
+it. Fixes 4 and 5 are unchanged.
+
 ## Before the demo
 
-None of this is required for today. The 16 s freeze happens once per Run, at the
-beginning, and it recovers on its own. The cheap mitigations are to press Run once
-before anyone is watching, and to narrate the warm-up ("it's skipping ahead to rush
-hour") rather than let it look like a hang. Fix 1 is the one worth building first
-afterwards.
+The freeze is gone on `performance-changes`, but an edited Run still takes ~19 s
+to reach the demand peak. Pressing Run once before anyone is watching still
+helps, and the on-screen "Warming up…" notice now says what the old freeze
+didn't — narrate it ("it's skipping ahead to rush hour").
