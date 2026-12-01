@@ -43,9 +43,11 @@ import { Panel, type PanelMetrics, type PanelPreset, type PanelSelectionInfo, ty
 import { createTuningPanel } from './ui/tuningPanel.js';
 
 const query = new URLSearchParams(window.location.search);
-// `?scenario=downtown-dallas` loads the imported map (plan step 8); the test
-// grid stays the default, since that is what everything is tuned against.
-const scenarioId = query.get('scenario') ?? 'test-grid';
+// Downtown Dallas is the map we demo on (`docs/demo-script.md`), so it is the
+// default: opening the app without a query string has to be the thing we show.
+// `?scenario=test-grid` still loads the small hand-built grid, which is what
+// the engine tuning and the golden compile are measured against.
+const scenarioId = query.get('scenario') ?? 'downtown-dallas';
 const SCENARIO_URL = `/data/scenarios/${scenarioId}.scenario.json`;
 const presetUrl = (id: string): string => `/data/presets/${id}.json`;
 

@@ -42,7 +42,8 @@ tools/import/.venv/bin/python tools/import/import_osm.py
 
 Steps 3-5 are a loop: dropping an option lets the rotation pull in a
 different one, which may itself be broken, so repeat until the sweep reports
-`0 option(s) break validation`. It took two passes for the current cache.
+`0 option(s) break validation`. It takes two passes from empty on the
+current cache.
 
 Then compile it, which is also how you validate it:
 
@@ -117,14 +118,21 @@ one file. Deterministic: same cache in, byte-identical JSON out.
 Current output, for comparison when something changes:
 
 ```
-371 nodes, 557 edges, 220 points (120 parking), 1.5 MB
-classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
-kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
-estimated lanes on 161/557 edges, speed limit on 504/557
+337 nodes, 518 edges, 220 points (120 parking), 1478 KB
+classes   secondary 266, residential 125, tertiary 86, frontage 27, ramp 19
+kinds     intersection 251, boundary 61, rampEnd 15, merge 6, diverge 5
+consolidated 42 nodes over 3 passes (3 distance, 37 shared crossing, 2 signalled pair)
+estimated lanes on 142/518 edges, speed limit on 470/518
 overrides 5 edges made one-way, 5 edges deleted, 1 node orphaned by that
-options   2175 alternatives over 538 edges and 278 nodes, 30 dropped by the sweep
-compile   1551 lanes, 3072 connectors — 0 validation errors
+blocklist 11 options dropped (all `twoWay`)
+compile   1450 lanes, 3006 connectors — 0 validation errors
 ```
+
+Node and edge counts fell against the first import (371 / 557) because
+consolidation now fuses the 2-4 node boxes OSM produces where two divided
+one-way pairs cross — see `consolidate()`. That is also what fixed the
+downtown gridlock: the stub edges between the halves of a split junction
+compiled to lanes too short to hold one vehicle.
 
 Run it with `--no-overrides` to see the raw import (562 edges, 11 compile
 errors), and `--allow-invalid` to get a file out of a run that failed
@@ -142,12 +150,14 @@ runs must produce the same file). Ported from `edge_options` /
 Four eligibility gates are stricter than the PRD's table, each because the
 measured data needed it:
 
-- **`leftTurnLane` only where a left turn plausibly exists.** The option pins
-  the new lane to `turns: ["left"]`, and a pin with no matching movement is
-  worse than no option: the lane gets no connector at all. The angle is
-  estimated on the centerline 20 m back from the node, which is not what the
-  compile step measures, so this is a filter and not a guarantee -- the sweep
-  catches the rest.
+- **`leftTurnLane` only where a left turn plausibly exists.** Now a *menu*
+  filter, not a correctness one: offering "add a left-turn lane" at a T
+  junction with no left turn is a nonsense option, though it compiles fine.
+  It used to be correctness -- an unsatisfiable pin left the lane with no
+  connector at all -- until `assignTurns` learned to discard a pin nothing
+  can satisfy (`web/src/compile/movements.ts`). The angle is still only
+  estimated, on the centerline 20 m back from the node, so the gate can be
+  loosened freely now without risking a stranded lane.
 - **`twoWay` only where the new direction connects at both ends.** In a
   one-way grid the new direction often leaves a junction where nothing is
   going its way and arrives at one it cannot leave. 34 of 177 candidates.
@@ -245,7 +255,18 @@ reads and drops.
 That file is **generated** -- it carries each element's OSM ids, and an entry
 whose ids no longer match is ignored (and counted) rather than applied, since
 it is a cache that can be regenerated, not a hand fix worth crashing over.
-Current contents: 15 `leftTurnLane` and 15 `twoWay`.
+Current contents: **11 `twoWay`, and no `leftTurnLane` at all.** Every
+`leftTurnLane` entry it used to carry (21 of them, at the last count before
+the fix) was an artifact of the unsatisfiable-pin bug; the sweep now reports
+`leftTurnLane 162 options clean`. The remaining `twoWay` entries are a
+genuinely different problem -- a new travel direction that cannot connect at
+both ends.
+
+Note that `--write` **merges and never overwrites**, which is right while
+options are being dropped (dropping one lets the rotation pull in another)
+but means a fixed compile bug cannot release its old entries. Clear
+`entries` to `[]` and re-run the loop when that happens; it reconverged in
+two passes here.
 
 `carFree` and `oneWay` are left alone deliberately. Neither breaks anything
 on its own; closing or reversing *two adjoining* streets at once can strand a

@@ -12817,37 +12817,6 @@
      "backward": []
     },
     {
-     "id": "e0003/widen",
-     "kind": "widen",
-     "label": "Add a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    },
-    {
-     "id": "e0003/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0003/transitLane",
      "kind": "transitLane",
      "label": "Bus/transit lane",
@@ -12857,6 +12826,41 @@
       },
       {
        "type": "transit"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0003/twoWay",
+     "kind": "twoWay",
+     "label": "Convert to two-way",
+     "forward": [
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car"
+      }
+     ]
+    },
+    {
+     "id": "e0003/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
       }
      ],
      "backward": []
@@ -15463,10 +15467,20 @@
      "backward": []
     },
     {
-     "id": "e0026/carFree",
-     "kind": "carFree",
-     "label": "Car-free street",
-     "forward": [],
+     "id": "e0026/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      }
+     ],
      "backward": []
     }
    ],
@@ -17802,6 +17816,34 @@
      ]
     },
     {
+     "id": "e0047/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car"
+      }
+     ]
+    },
+    {
+     "id": "e0047/carFree",
+     "kind": "carFree",
+     "label": "Car-free street",
+     "forward": [],
+     "backward": []
+    },
+    {
      "id": "e0047/widen",
      "kind": "widen",
      "label": "Add a lane",
@@ -17821,41 +17863,6 @@
        "type": "car"
       }
      ]
-    },
-    {
-     "id": "e0047/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ]
-    },
-    {
-     "id": "e0047/oneWay",
-     "kind": "oneWay",
-     "label": "Convert to one-way",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
     }
    ],
    "selected": "e0047/current",
@@ -26009,27 +26016,16 @@
      "backward": []
     },
     {
-     "id": "e0119/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
+     "id": "e0119/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
      "forward": [
       {
-       "type": "car"
+       "type": "car",
+       "turns": [
+        "left"
+       ]
       },
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ],
-     "backward": []
-    },
-    {
-     "id": "e0119/transitLane",
-     "kind": "transitLane",
-     "label": "Bus/transit lane",
-     "forward": [
       {
        "type": "car"
       },
@@ -26037,7 +26033,7 @@
        "type": "car"
       },
       {
-       "type": "transit"
+       "type": "car"
       }
      ],
      "backward": []
@@ -26053,6 +26049,20 @@
       {
        "type": "car"
       },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0119/roadDiet",
+     "kind": "roadDiet",
+     "label": "Remove a lane",
+     "forward": [
       {
        "type": "car"
       },
@@ -31161,10 +31171,37 @@
      "backward": []
     },
     {
-     "id": "e0164/roadDiet",
-     "kind": "roadDiet",
-     "label": "Remove a lane",
+     "id": "e0164/twoWay",
+     "kind": "twoWay",
+     "label": "Convert to two-way",
      "forward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car"
+      }
+     ]
+    },
+    {
+     "id": "e0164/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
       {
        "type": "car"
       },
@@ -31175,9 +31212,9 @@
      "backward": []
     },
     {
-     "id": "e0164/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
+     "id": "e0164/widen",
+     "kind": "widen",
+     "label": "Add a lane",
      "forward": [
       {
        "type": "car"
@@ -31186,24 +31223,10 @@
        "type": "car"
       },
       {
-       "type": "bike"
-      }
-     ],
-     "backward": []
-    },
-    {
-     "id": "e0164/transitLane",
-     "kind": "transitLane",
-     "label": "Bus/transit lane",
-     "forward": [
-      {
        "type": "car"
       },
       {
        "type": "car"
-      },
-      {
-       "type": "transit"
       }
      ],
      "backward": []
@@ -31384,34 +31407,6 @@
      ]
     },
     {
-     "id": "e0166/carFree",
-     "kind": "carFree",
-     "label": "Car-free street",
-     "forward": [],
-     "backward": []
-    },
-    {
-     "id": "e0166/widen",
-     "kind": "widen",
-     "label": "Add a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ]
-    },
-    {
      "id": "e0166/bikeLane",
      "kind": "bikeLane",
      "label": "Protected bike lane",
@@ -31429,6 +31424,41 @@
       },
       {
        "type": "bike"
+      }
+     ]
+    },
+    {
+     "id": "e0166/oneWay",
+     "kind": "oneWay",
+     "label": "Convert to one-way",
+     "forward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0166/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car"
       }
      ]
     }
@@ -32317,48 +32347,6 @@
      ]
     },
     {
-     "id": "e0174/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ]
-    },
-    {
-     "id": "e0174/transitLane",
-     "kind": "transitLane",
-     "label": "Bus/transit lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "transit"
-      }
-     ],
-     "backward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "transit"
-      }
-     ]
-    },
-    {
      "id": "e0174/oneWay",
      "kind": "oneWay",
      "label": "Convert to one-way",
@@ -32377,6 +32365,60 @@
       }
      ],
      "backward": []
+    },
+    {
+     "id": "e0174/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ]
+    },
+    {
+     "id": "e0174/widen",
+     "kind": "widen",
+     "label": "Add a lane",
+     "forward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ]
     }
    ],
    "selected": "e0174/current",
@@ -47302,20 +47344,6 @@
      "backward": []
     },
     {
-     "id": "e0295/widen",
-     "kind": "widen",
-     "label": "Add a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0295/bikeLane",
      "kind": "bikeLane",
      "label": "Protected bike lane",
@@ -47325,6 +47353,23 @@
       },
       {
        "type": "bike"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0295/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
       }
      ],
      "backward": []
@@ -50073,6 +50118,26 @@
      "backward": []
     },
     {
+     "id": "e0319/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": []
+    },
+    {
      "id": "e0319/widen",
      "kind": "widen",
      "label": "Add a lane",
@@ -50099,20 +50164,6 @@
       },
       {
        "type": "bike"
-      }
-     ],
-     "backward": []
-    },
-    {
-     "id": "e0319/transitLane",
-     "kind": "transitLane",
-     "label": "Bus/transit lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "transit"
       }
      ],
      "backward": []
@@ -53126,20 +53177,6 @@
      "backward": []
     },
     {
-     "id": "e0344/widen",
-     "kind": "widen",
-     "label": "Add a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0344/bikeLane",
      "kind": "bikeLane",
      "label": "Protected bike lane",
@@ -53149,6 +53186,23 @@
       },
       {
        "type": "bike"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0344/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
       }
      ],
      "backward": []
@@ -53861,26 +53915,6 @@
      "backward": []
     },
     {
-     "id": "e0351/transitLane",
-     "kind": "transitLane",
-     "label": "Bus/transit lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "transit"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0351/twoWay",
      "kind": "twoWay",
      "label": "Convert to two-way",
@@ -53900,6 +53934,32 @@
        "type": "car"
       }
      ]
+    },
+    {
+     "id": "e0351/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": []
     },
     {
      "id": "e0351/roadDiet",
@@ -62885,20 +62945,6 @@
      "backward": []
     },
     {
-     "id": "e0425/widen",
-     "kind": "widen",
-     "label": "Add a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0425/bikeLane",
      "kind": "bikeLane",
      "label": "Protected bike lane",
@@ -62908,6 +62954,23 @@
       },
       {
        "type": "bike"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0425/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
       }
      ],
      "backward": []
@@ -70251,43 +70314,6 @@
      "backward": []
     },
     {
-     "id": "e0485/roadDiet",
-     "kind": "roadDiet",
-     "label": "Remove a lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      }
-     ],
-     "backward": []
-    },
-    {
-     "id": "e0485/bikeLane",
-     "kind": "bikeLane",
-     "label": "Protected bike lane",
-     "forward": [
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "car"
-      },
-      {
-       "type": "bike"
-      }
-     ],
-     "backward": []
-    },
-    {
      "id": "e0485/transitLane",
      "kind": "transitLane",
      "label": "Bus/transit lane",
@@ -70303,6 +70329,49 @@
       },
       {
        "type": "transit"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0485/leftTurnLane",
+     "kind": "leftTurnLane",
+     "label": "Add left-turn lane",
+     "forward": [
+      {
+       "type": "car",
+       "turns": [
+        "left"
+       ]
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      }
+     ],
+     "backward": []
+    },
+    {
+     "id": "e0485/roadDiet",
+     "kind": "roadDiet",
+     "label": "Remove a lane",
+     "forward": [
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
+      },
+      {
+       "type": "car"
       }
      ],
      "backward": []

@@ -27,8 +27,15 @@ function readJson<T>(relPath: string): T {
   return JSON.parse(readFileSync(resolve(dataDir, relPath), 'utf8')) as T;
 }
 const grid = (): CompiledNetwork => readJson<CompiledNetwork>('compiled/test-grid.compiled.json');
-const morning = (): Preset => readJson<Preset>('presets/morning.json');
-const presetNamed = (name: string): Preset => readJson<Preset>(`presets/${name}.json`);
+// The **test-grid** presets (`engine/test/presets/`), not the shipped ones:
+// everything here runs on the test grid, and `data/presets/` now carries
+// downtown's ~500-vehicle demand, which buries the grid in congestion and
+// would make "light traffic produces no hot spots" false by construction.
+const presetDir = resolve(import.meta.dirname, '../../../engine/test/presets');
+const readPreset = (name: string): Preset =>
+  JSON.parse(readFileSync(resolve(presetDir, `${name}.json`), 'utf8')) as Preset;
+const morning = (): Preset => readPreset('morning');
+const presetNamed = (name: string): Preset => readPreset(name);
 const gridBounds = (): Bounds =>
   readJson<{ meta: { bounds: Bounds } }>('scenarios/test-grid.scenario.json').meta.bounds;
 

@@ -282,10 +282,14 @@ export class Panel {
     this.clockEl.textContent = `t = ${formatSimClock(state.simTime)}  cars = ${state.carCount}`;
 
     // --- Score (PRD §9.2) -------------------------------------------------
+    // Only with a baseline to compare against. An unedited layout still gets a
+    // `scores` object, but every part in it is exactly 50 by construction --
+    // showing that would claim a comparison the engine never ran.
     this.scoreEl.replaceChildren();
     const scores = state.metrics?.scores ?? null;
-    this.scoreEl.style.display = scores ? 'flex' : 'none';
-    if (scores) this.renderScores(scores);
+    const comparable = scores && scores.baseline !== null ? scores : null;
+    this.scoreEl.style.display = comparable ? 'flex' : 'none';
+    if (comparable) this.renderScores(comparable);
 
     // --- Metrics ----------------------------------------------------------
     this.metricsEl.replaceChildren();

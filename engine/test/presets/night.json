@@ -1,0 +1,64 @@
+{
+ "format": "flowstate-preset",
+ "version": 1,
+ "id": "night",
+ "label": "Night",
+ "durationSec": 1800,
+ "seed": 20261201,
+ "lighting": "night",
+ "warmup": {
+  "realSeconds": 5,
+  "playbackSpeed": 2
+ },
+ "spawnRate": {
+  "unit": "vehiclesPerMinute",
+  "curve": [
+   [
+    0,
+    6
+   ],
+   [
+    300,
+    18
+   ],
+   [
+    900,
+    24
+   ],
+   [
+    1500,
+    12
+   ],
+   [
+    1800,
+    6
+   ]
+  ]
+ },
+ "trips": [
+  {
+   "share": 0.8,
+   "from": [
+    "parking"
+   ],
+   "to": [
+    "rampSink",
+    "edgeSink"
+   ]
+  },
+  {
+   "share": 0.2,
+   "from": [
+    "rampSpawn",
+    "edgeSpawn"
+   ],
+   "to": [
+    "rampSink",
+    "edgeSink"
+   ]
+  }
+ ],
+ "parking": {
+  "initialOccupancy": 0.9
+ }
+}

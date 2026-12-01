@@ -328,15 +328,16 @@ step stays the authority.
       it, then each implicated element on its own; about a second for the
       lot. `--write` records what breaks in `tools/import/option-blocklist.json`,
       which the next import reads and drops.
-- [x] `?scenario=downtown-dallas` loads it in the app (the test grid stays
-      the default), and the opening camera is framed from `meta.bounds` —
-      the hard-coded start was off the edge of a map 1.8 km across.
-- [ ] **Dev: look at it in the browser** — `npm run dev`, then
-      `http://localhost:5173/?scenario=downtown-dallas`. Worth checking: the
-      82 blocks under 25 m (do the ribbons read as a street or as a smear),
-      the 19 ramps diving to −6 m at Woodall Rodgers and I-30, the 5+ way
-      junctions, and whether 306 buildings and 77 parks at this scale cost
-      frame rate.
+- [x] Downtown is now the app's **default** scenario — it is what we demo, so
+      opening the app with no query string has to be it. `?scenario=test-grid`
+      still loads the small grid. The opening camera is framed from
+      `meta.bounds`; the hard-coded start was off the edge of a map 1.8 km
+      across.
+- [x] **Dev looked at it in the browser** (2026-11-30). Buildings read well;
+      the intersections and lanes did not — which turned out to be OSM
+      splitting divided one-way pairs into 2-4 node boxes, and the micro-lanes
+      between them deadlocking the network. Both fixed; see
+      `docs/demo-script.md` and the T0.3 / T0.6 notes.
 - [ ] Hand `downtown-dallas.scenario.json` + compiled to Sashank, with the
       gridlock finding below.
 

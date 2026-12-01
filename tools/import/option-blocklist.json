@@ -9,52 +9,11 @@
  "generated": "2026-12-01",
  "entries": [
   {
-   "element": "e0003",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "915475792"
-   ]
-  },
-  {
    "element": "e0012",
    "drop": "twoWay",
    "why": "2 unreachable-lane error(s) when selected on its own",
    "osmIds": [
     "9973792"
-   ]
-  },
-  {
-   "element": "e0026",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "1037060915",
-    "1421927178"
-   ]
-  },
-  {
-   "element": "e0047",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "90307368"
-   ]
-  },
-  {
-   "element": "e0092",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "9972551"
-   ]
-  },
-  {
-   "element": "e0119",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "9937281"
    ]
   },
   {
@@ -71,122 +30,6 @@
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
     "566733323"
-   ]
-  },
-  {
-   "element": "e0156",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "566733323"
-   ]
-  },
-  {
-   "element": "e0160",
-   "drop": "twoWay",
-   "why": "1 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "419045308"
-   ]
-  },
-  {
-   "element": "e0164",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "441530288"
-   ]
-  },
-  {
-   "element": "e0166",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "10008326"
-   ]
-  },
-  {
-   "element": "e0169",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "10008326"
-   ]
-  },
-  {
-   "element": "e0174",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "579192651"
-   ]
-  },
-  {
-   "element": "e0175",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "1098896411",
-    "579192650"
-   ]
-  },
-  {
-   "element": "e0176",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "579192649"
-   ]
-  },
-  {
-   "element": "e0230",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "453530723"
-   ]
-  },
-  {
-   "element": "e0245",
-   "drop": "twoWay",
-   "why": "1 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "590144606"
-   ]
-  },
-  {
-   "element": "e0278",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "53056504",
-    "918153602",
-    "918153606",
-    "9971587"
-   ]
-  },
-  {
-   "element": "e0295",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "825853689"
-   ]
-  },
-  {
-   "element": "e0298",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "825853689"
-   ]
-  },
-  {
-   "element": "e0319",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "601405801"
    ]
   },
   {
@@ -215,33 +58,6 @@
    ]
   },
   {
-   "element": "e0344",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "10011777",
-    "1031944947"
-   ]
-  },
-  {
-   "element": "e0347",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "10011777",
-    "1031944947"
-   ]
-  },
-  {
-   "element": "e0351",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "1029529624",
-    "9988992"
-   ]
-  },
-  {
    "element": "e0355",
    "drop": "twoWay",
    "why": "2 unreachable-lane error(s) when selected on its own",
@@ -266,73 +82,6 @@
    ]
   },
   {
-   "element": "e0378",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "567732393"
-   ]
-  },
-  {
-   "element": "e0379",
-   "drop": "twoWay",
-   "why": "2 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "613143293"
-   ]
-  },
-  {
-   "element": "e0396",
-   "drop": "twoWay",
-   "why": "2 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "1029598032",
-    "1034390807"
-   ]
-  },
-  {
-   "element": "e0404",
-   "drop": "twoWay",
-   "why": "1 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "90990748"
-   ]
-  },
-  {
-   "element": "e0425",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "9984650"
-   ]
-  },
-  {
-   "element": "e0429",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "9984650"
-   ]
-  },
-  {
-   "element": "e0485",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "935247129",
-    "935247130"
-   ]
-  },
-  {
-   "element": "e0493",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "419040594",
-    "613143290"
-   ]
-  },
-  {
    "element": "e0495",
    "drop": "twoWay",
    "why": "1 unreachable-lane error(s) when selected on its own",
@@ -346,38 +95,6 @@
    "why": "1 dead-end-lane error(s) when selected on its own",
    "osmIds": [
     "317545104"
-   ]
-  },
-  {
-   "element": "e0499",
-   "drop": "twoWay",
-   "why": "1 unreachable-lane error(s) when selected on its own",
-   "osmIds": [
-    "10008372"
-   ]
-  },
-  {
-   "element": "e0502",
-   "drop": "leftTurnLane",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "317545104"
-   ]
-  },
-  {
-   "element": "e0502",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "317545104"
-   ]
-  },
-  {
-   "element": "e0524",
-   "drop": "twoWay",
-   "why": "1 dead-end-lane error(s) when selected on its own",
-   "osmIds": [
-    "927162001"
    ]
   }
  ]
