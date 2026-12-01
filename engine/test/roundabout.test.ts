@@ -4,19 +4,23 @@
  * stops for control). Uses the hand-built 4-way fixture until compile rule 10
  * lands on the front end.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 // Full multi-minute simulations: allow more than Vitest's 5 s default when the whole suite runs in parallel.
 vi.setConfig({ testTimeout: 60_000 });
 import type { CompiledNetwork, ConnectorPath } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
+import type { Scenario } from '@shared/scenario.js';
+import { compileScenario } from '@web/compile/index.js';
 import { CRITICAL_GAP_SEC } from '../src/control.js';
 import { levelOfService } from '../src/metrics.js';
 import { loadNetwork, NetworkError } from '../src/network.js';
 import { Router, TravelTimes } from '../src/routing.js';
 import { Sim } from '../src/sim.js';
 import { currentPath, lengthOf } from '../src/traffic.js';
-import { allStopCross, preset, roundabout } from './fixtures.js';
+import { allStopCross, preset, readPreset, roundabout } from './fixtures.js';
 
 const MIX = [{ type: 'car' as const, share: 0.9 }, { type: 'truck' as const, share: 0.08 }, { type: 'semi' as const, share: 0.02 }];
 const demand = (perMin: number, mix = true): Preset =>
@@ -170,5 +174,50 @@ describe('roundabout metrics', () => {
     const as = run(allStopCross(), 'as');
     expect(rb).toBeLessThan(as / 2);
     expect(['A', 'B']).toContain(levelOfService(rb, 'roundabout'));
+  });
+});
+
+describe('compiled roundabouts on the test grid (front end compile rule 10)', () => {
+  const scenario = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../data/scenarios/test-grid.scenario.json'), 'utf8')) as Scenario;
+  const withRoundabout = (node: string) => {
+    const s = structuredClone(scenario);
+    const n = s.nodes.find((x) => x.id === node)!;
+    n.selected = n.options.find((o) => o.control === 'roundabout')!.id;
+    return loadNetwork(compileScenario(s));
+  };
+  const ringOf = (net: ReturnType<typeof roundabout>, node: string) =>
+    new Set(net.paths.filter((p) => p.kind === 'connector' && p.node === node &&
+      net.isLane[net.byId.get(p.from)!] === 0 && net.isLane[net.byId.get(p.to)!] === 0).map((p) => p.index));
+
+  it('every roundabout option compiles and loads', () => {
+    for (const node of ['n01', 'n02', 'n11', 'n22']) {
+      const net = withRoundabout(node);
+      expect(net.nodes.get(node)!.control).toBe('roundabout');
+      expect(ringOf(net, node).size).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('n02 in the morning: an exit into the n01 queue holds entries, not the ring', () => {
+    // 1st Ave toward n01 backs up. Before the exit-room rule, cars waiting for that
+    // exit sat on the ring and blocked everyone behind them (~40 min of ring stops).
+    const net = withRoundabout('n02');
+    const ring = ringOf(net, 'n02');
+    const sim = new Sim(net, { ...readPreset('morning'), vehicleMix: MIX }, 20261201);
+    let ringStopped = 0;
+    for (let i = 0; i < 18000; i++) {
+      sim.step();
+      for (const c of sim.cars) if (ring.has(currentPath(c)) && c.v < 0.1) ringStopped += 0.1;
+    }
+    expect(ringStopped).toBeLessThan(30);
+    expect(sim.counts().gridlockRemovals).toBe(0);
+  });
+
+  it('n22 in the morning drains with gridlock removal off (semis can spawn just before a slow entry)', () => {
+    const p = { ...readPreset('morning'), vehicleMix: MIX };
+    const curve = [...p.spawnRate.curve, [p.durationSec + 1, 0], [1e9, 0]] as [number, number][];
+    const sim = new Sim(withRoundabout('n22'), { ...p, spawnRate: { ...p.spawnRate, curve } }, 20261201, { gridlockSec: Infinity });
+    sim.run(p.durationSec);
+    for (let m = 0; m < 30 && (sim.cars.length > 0 || sim.waitingCount > 0); m++) sim.run(60);
+    expect(sim.cars.length + sim.waitingCount).toBe(0);
   });
 });

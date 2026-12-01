@@ -76,12 +76,21 @@ export class EngineClient {
     this.transport.onMessage((message) => this.handle(message));
   }
 
-  /** Posts `load`; the returned promise resolves when `ready` arrives. */
-  load(network: CompiledNetwork, preset: Preset, seed: number): Promise<void> {
+  /**
+   * Posts `load`; the returned promise resolves when `ready` arrives.
+   *
+   * `baseline` is the same scenario with every element on "Current",
+   * compiled. Pass it and the engine runs it in lockstep with the same preset
+   * and seed and scores the player's layout against it (PRD §9.2, arriving on
+   * `Metrics.scores`). Omit it on an unedited layout: there is nothing to
+   * compare, and the engine would otherwise pay for a second sim to report
+   * that everything scores exactly 50.
+   */
+  load(network: CompiledNetwork, preset: Preset, seed: number, baseline?: CompiledNetwork): Promise<void> {
     this.lastPreset = preset;
     return new Promise((resolve) => {
       this.readyWaiters.push(resolve);
-      this.post({ type: 'load', network, preset, seed });
+      this.post(baseline ? { type: 'load', network, preset, seed, baseline } : { type: 'load', network, preset, seed });
     });
   }
 

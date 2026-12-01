@@ -15,8 +15,8 @@ Everything is built and proven on `data/scenarios/test-grid.scenario.json` befor
 | Area | Owner | Rule |
 |---|---|---|
 | `web/` (rendering, UI, geometry, compile, scoring), `tools/import/`, `tools/compile-cli.ts` | **Dev** (this is who you're working with) | Edit freely. |
-| `engine/` (traffic sim, Web Worker) | **Sashank** | **Don't edit** unless Dev explicitly asks. The front end uses a stub engine (`web/src/sim/stubEngine.ts`) until Sashank's is ready. |
-| `shared/` (contract types, message protocol) | Both | Changes need Sashank's agreement. If a change seems necessary, stop and tell Dev instead of making it silently. |
+| `engine/` (traffic sim, Web Worker) | **Dev**, as of 2026-11-30 | **Edit freely.** Sashank's hardware can't carry the rest of the engine work, so the remaining engine changes are ours. Everything he shipped through `origin/backend` stands — read `engine/CONTEXT.md` before changing sim behaviour, and keep his tests passing (`npm test` runs them). The real worker is the default; `?engine=stub` selects `web/src/sim/stubEngine.ts`. |
+| `shared/` (contract types, message protocol) | Both | Changes need Sashank's agreement. If a change seems necessary, stop and tell Dev instead of making it silently. Still true even though `engine/` moved over: he reads this contract. |
 | `data/` | Generated or starter files | Don't hand-edit outputs. Downtown hand fixes go in `tools/import/overrides.json`. |
 
 ## Architecture rules (don't break these)

@@ -192,6 +192,89 @@
         box-shadow: inset 0 0 0 1px #d8b24a;
       }
 
+      .panel-score {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid #333b42;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .panel-score-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      .panel-score-label {
+        color: #9aa4ad;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .panel-score-overall {
+        font-size: 22px;
+        font-weight: 600;
+        line-height: 1;
+      }
+
+      .panel-score-note {
+        color: #6b7580;
+        font-size: 11px;
+      }
+
+      .panel-score-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: #9aa4ad;
+      }
+
+      .panel-score-name {
+        flex: 0 0 62px;
+      }
+
+      /* The track's midpoint is "no different from the real layout"; the fill
+         grows out from there, left for worse and right for better. */
+      .panel-score-track {
+        position: relative;
+        flex: 1 1 auto;
+        height: 6px;
+        border-radius: 3px;
+        background: #2a3138;
+      }
+
+      .panel-score-track::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: -1px;
+        bottom: -1px;
+        width: 1px;
+        background: #4a545d;
+      }
+
+      .panel-score-fill {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-radius: 3px;
+      }
+
+      .panel-score-value {
+        flex: 0 0 20px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .panel-score-parts {
+        color: #6b7580;
+        font-size: 10px;
+      }
+
       .panel-metrics {
         margin-top: 8px;
         padding-top: 8px;

@@ -22,9 +22,11 @@ import {
 
 import {
   CAR_MODELS,
+  bakeVertexColors,
   flattenToGroups,
   modelNameFor,
   normalizeGroups,
+  type MaterialGroup,
 } from '@web/render/vehicleModels.js';
 
 /** A 1x1x1 box mesh with the given material name/colour, placed at the origin. */
@@ -242,5 +244,56 @@ describe('modelNameFor', () => {
       seen.add(modelNameFor('car', id));
     }
     expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
+describe('bakeVertexColors', () => {
+  /** A box geometry tagged as a material group of the given flat colour. */
+  function group(materialName: string, hex: number, size: number): MaterialGroup {
+    return { materialName, geometry: new BoxGeometry(size, size, size), color: new Color(hex) };
+  }
+
+  it('returns null for no groups at all', () => {
+    // A model whose only material is the brake light: `cars.ts` holds that
+    // one out of the merge, so the body side can legitimately be empty.
+    expect(bakeVertexColors([])).toBeNull();
+  });
+
+  it('merges every group into one geometry with all their vertices', () => {
+    const groups = [group('paintRed', 0xcc2222, 2), group('carTire', 0x222222, 1)];
+    const counts = groups.map((g) => g.geometry.getAttribute('position').count);
+    const merged = bakeVertexColors(groups);
+    expect(merged).not.toBeNull();
+    expect(merged!.getAttribute('position').count).toBe(counts[0]! + counts[1]!);
+  });
+
+  it("gives each group's vertices that group's own material colour", () => {
+    // This is what replaces one draw call per material: the colour has to
+    // survive the merge per-vertex, or every car comes out one flat shade.
+    const red = new Color(0xcc2222);
+    const black = new Color(0x222222);
+    const groups = [
+      { materialName: 'paintRed', geometry: new BoxGeometry(2, 2, 2), color: red },
+      { materialName: 'carTire', geometry: new BoxGeometry(1, 1, 1), color: black },
+    ];
+    const firstCount = groups[0]!.geometry.getAttribute('position').count;
+    const merged = bakeVertexColors(groups);
+    const colors = merged!.getAttribute('color');
+
+    const at = (i: number) => new Color(colors.getX(i), colors.getY(i), colors.getZ(i));
+    expect(at(0).getHex()).toBe(red.getHex());
+    expect(at(firstCount - 1).getHex()).toBe(red.getHex());
+    expect(at(firstCount).getHex()).toBe(black.getHex());
+    expect(at(colors.count - 1).getHex()).toBe(black.getHex());
+  });
+
+  it('leaves the input groups untouched, so the model set can still own them', () => {
+    // `VehicleModelSet.dispose()` owns these geometries; baking must not add
+    // attributes to them or (worse) dispose them.
+    const groups = [group('paintRed', 0xcc2222, 2)];
+    const before = groups[0]!.geometry.getAttribute('position').count;
+    bakeVertexColors(groups);
+    expect(groups[0]!.geometry.getAttribute('color')).toBeUndefined();
+    expect(groups[0]!.geometry.getAttribute('position').count).toBe(before);
   });
 });

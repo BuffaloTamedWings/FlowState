@@ -49,15 +49,15 @@ export { buildingShade, buildScenery } from './scenery.js';
 export type { GroundView } from './ground.js';
 export { buildGround } from './ground.js';
 
-export type { NetworkView, PickTag } from './networkView.js';
-export { buildNetworkView } from './networkView.js';
+export type { NetworkView, PickRange, PickTag } from './networkView.js';
+export { TILE_SIZE, buildNetworkView, pickRangesOf } from './networkView.js';
 
 export { frameBounds } from './camera.js';
 
 export { buildPathLookup, samplePath } from './pathLookup.js';
 
 export type { CarPose } from './carsCore.js';
-export { interpolateCarPose, SlotAllocator } from './carsCore.js';
+export { interpolateCarPose } from './carsCore.js';
 
 export type { CarsView } from './cars.js';
 export { createCarsView } from './cars.js';

@@ -11,7 +11,7 @@
  * wires DOM events to callbacks and calls `render` again after each change.
  */
 
-import type { PlaybackSpeed } from '@shared/messages.js';
+import type { PlaybackSpeed, Scores } from '@shared/messages.js';
 
 import { formatSimClock } from './clock.js';
 
@@ -43,6 +43,11 @@ export interface PanelMetrics {
   completedTrips: number;
   /** Mean trip time over every completed trip seen so far, or null before any has finished. */
   meanTripTimeSec: number | null;
+  /**
+   * How the player's layout compares with the real one (PRD §9.2), or null
+   * when the engine isn't scoring — an unedited layout, or the stub engine.
+   */
+  scores: Scores | null;
 }
 
 export interface PanelState {
@@ -106,6 +111,7 @@ export class Panel {
   private readonly skipButton: HTMLButtonElement;
   private readonly resetButton: HTMLButtonElement;
   private readonly heatmapButton: HTMLButtonElement;
+  private readonly scoreEl: HTMLElement;
   private readonly metricsEl: HTMLElement;
   private readonly attributionEl: HTMLElement;
 
@@ -158,6 +164,7 @@ export class Panel {
     this.clockEl = el('div', 'panel-clock');
     secondRow.append(this.heatmapButton, this.clockEl);
 
+    this.scoreEl = el('div', 'panel-score');
     this.metricsEl = el('div', 'panel-metrics');
     this.attributionEl = el('div', 'panel-attribution');
 
@@ -170,6 +177,7 @@ export class Panel {
       controls,
       this.speedEl,
       secondRow,
+      this.scoreEl,
       this.metricsEl,
       this.attributionEl,
     );
@@ -273,6 +281,12 @@ export class Panel {
     this.heatmapButton.classList.toggle('panel-option-selected', state.heatmapOn);
     this.clockEl.textContent = `t = ${formatSimClock(state.simTime)}  cars = ${state.carCount}`;
 
+    // --- Score (PRD §9.2) -------------------------------------------------
+    this.scoreEl.replaceChildren();
+    const scores = state.metrics?.scores ?? null;
+    this.scoreEl.style.display = scores ? 'flex' : 'none';
+    if (scores) this.renderScores(scores);
+
     // --- Metrics ----------------------------------------------------------
     this.metricsEl.replaceChildren();
     if (state.metrics) {
@@ -293,4 +307,87 @@ export class Panel {
     this.attributionEl.textContent = state.attribution ?? '';
     this.attributionEl.style.display = state.attribution ? 'block' : 'none';
   }
+
+  /**
+   * The score block: overall, the two headline scores with bars, and the six
+   * parts behind them. 50 is "no different from the real layout", so the bars
+   * are drawn from the middle outwards — a change that made things *worse*
+   * should read as worse at a glance, not as a short green bar.
+   */
+  private renderScores(scores: Scores): void {
+    const head = el('div', 'panel-score-head');
+    const label = el('span', 'panel-score-label');
+    label.textContent = 'vs. the real layout';
+    const overall = el('span', 'panel-score-overall');
+    overall.textContent = scores.ready ? String(Math.round(scores.overall)) : '--';
+    overall.style.color = scoreColor(scores.ready ? scores.overall : 50);
+    head.append(label, overall);
+    this.scoreEl.appendChild(head);
+
+    if (!scores.ready) {
+      const note = el('div', 'panel-score-note');
+      note.textContent = `scoring once ${READY_TRIPS} trips finish in both runs`;
+      this.scoreEl.appendChild(note);
+      return;
+    }
+
+    for (const [name, value] of [
+      ['Efficiency', scores.efficiency],
+      ['Happiness', scores.happiness],
+    ] as const) {
+      this.scoreEl.appendChild(scoreBar(name, value));
+    }
+
+    const p = scores.parts;
+    for (const line of [
+      `delay ${r(p.delay)}  throughput ${r(p.throughput)}  LOS ${r(p.los)}`,
+      `travel ${r(p.travelTime)}  stopped ${r(p.stopped)}  penalties ${r(p.penalties)}`,
+    ]) {
+      const row = el('div', 'panel-score-parts');
+      row.textContent = line;
+      this.scoreEl.appendChild(row);
+    }
+  }
+}
+
+/** Both runs need this many finished trips before the engine calls the scores meaningful (`engine/src/score.ts`). */
+const READY_TRIPS = 20;
+
+function r(value: number): string {
+  return String(Math.round(value));
+}
+
+/** Red below 50, green above, neutral either side of it — 50 means "no change". */
+export function scoreColor(value: number): string {
+  if (value >= 55) return '#6fbf73';
+  if (value <= 45) return '#d1685f';
+  return '#9aa4ad';
+}
+
+/**
+ * One labelled bar, filled from the 50 mark outwards: right for an
+ * improvement, left for a regression. Returns the offset and width as
+ * percentages of the full track.
+ */
+export function barGeometry(value: number): { leftPct: number; widthPct: number } {
+  const clamped = Math.max(0, Math.min(100, value));
+  return { leftPct: Math.min(clamped, 50), widthPct: Math.abs(clamped - 50) };
+}
+
+function scoreBar(name: string, value: number): HTMLElement {
+  const row = el('div', 'panel-score-row');
+  const label = el('span', 'panel-score-name');
+  label.textContent = name;
+  const track = el('span', 'panel-score-track');
+  const fill = el('span', 'panel-score-fill');
+  const { leftPct, widthPct } = barGeometry(value);
+  fill.style.left = `${leftPct}%`;
+  fill.style.width = `${widthPct}%`;
+  fill.style.background = scoreColor(value);
+  track.appendChild(fill);
+  const num = el('span', 'panel-score-value');
+  num.textContent = r(value);
+  num.style.color = scoreColor(value);
+  row.append(label, track, num);
+  return row;
 }

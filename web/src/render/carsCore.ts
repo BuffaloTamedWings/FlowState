@@ -1,69 +1,20 @@
 /**
- * The pure, GPU-free half of `cars.ts`: instance-slot bookkeeping and the
- * x/y interpolation rule. Factored out so both can be unit tested without a
- * `WebGLRenderer` (`web/test/render/cars.test.ts`).
+ * The pure, GPU-free half of `cars.ts`: the x/y interpolation rule. Factored
+ * out so it can be unit tested without a `WebGLRenderer`
+ * (`web/test/render/cars.test.ts`).
+ *
+ * This file used to also hold `SlotAllocator`, which handed each `vehicleId`
+ * a stable instance slot and recycled released ones. It is gone, along with
+ * `carsModels.ts`'s `ModelSlotTracker`: `cars.ts` now reassigns dense
+ * per-model instance indices every frame, because it rewrites every live
+ * car's matrix every frame anyway, and density is what lets `count` track the
+ * live car total instead of the capacity (`docs/perf-plan.md` item 1).
  */
 import type { TickCar } from '@shared/messages.js';
 
 import type { ArcSample, ArcTable } from '@web/geometry/index.js';
 
 import { samplePath } from './pathLookup.js';
-
-/**
- * Maps `vehicleId -> instance slot`, released and reused as cars leave and
- * join. Correct whether or not the engine recycles `vehicleId`s (open
- * question for Sashank — noted in `cars.ts`): a released slot only comes
- * back into use once a *new* `allocate` call needs it, never by assumption.
- */
-export class SlotAllocator {
-  private idToSlot = new Map<number, number>();
-  private freeSlots: number[] = [];
-  capacity: number;
-
-  constructor(capacity: number) {
-    this.capacity = capacity;
-    for (let i = capacity - 1; i >= 0; i--) this.freeSlots.push(i);
-  }
-
-  /** Current id -> slot assignments. */
-  get slots(): ReadonlyMap<number, number> {
-    return this.idToSlot;
-  }
-
-  /** Returns this id's slot, allocating (and growing capacity if needed) on first use. */
-  allocate(id: number): number {
-    const existing = this.idToSlot.get(id);
-    if (existing !== undefined) return existing;
-    if (this.freeSlots.length === 0) this.grow();
-    const slot = this.freeSlots.pop();
-    if (slot === undefined) throw new Error('SlotAllocator: grow() did not free a slot');
-    this.idToSlot.set(id, slot);
-    return slot;
-  }
-
-  /**
-   * Releases every id not in `presentIds`. Returns the freed slot indices so
-   * the caller can blank them (e.g. zero-scale their instance matrix).
-   */
-  release(presentIds: ReadonlySet<number>): number[] {
-    const freed: number[] = [];
-    for (const [id, slot] of this.idToSlot) {
-      if (!presentIds.has(id)) {
-        freed.push(slot);
-        this.idToSlot.delete(id);
-        this.freeSlots.push(slot);
-      }
-    }
-    return freed;
-  }
-
-  /** Doubles capacity and makes the new slots available. Caller must grow the backing mesh to match. */
-  private grow(): void {
-    const oldCapacity = this.capacity;
-    this.capacity = oldCapacity * 2;
-    for (let i = this.capacity - 1; i >= oldCapacity; i--) this.freeSlots.push(i);
-  }
-}
 
 /**
  * Further than this between two consecutive ticks (0.1 sim seconds apart,

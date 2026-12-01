@@ -17,7 +17,7 @@
  */
 
 import type { BufferGeometry, Mesh, Object3D } from 'three';
-import { Box3, Color, Matrix4, Vector3 } from 'three';
+import { Box3, Color, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -316,4 +316,51 @@ export async function loadVehicleModels(basePath = '/models/vehicles'): Promise<
       }
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Vertex-colour merge
+// ---------------------------------------------------------------------------
+
+/**
+ * Collapses several `MaterialGroup`s into **one** geometry whose per-vertex
+ * `color` attribute carries each group's flat material colour, so a single
+ * `MeshLambertMaterial({ vertexColors: true })` draws all of them at once.
+ * The same trick `scenery.ts` uses for 471 buildings.
+ *
+ * This is the fix for the cost measured in `docs/perf-plan.md`: one
+ * `InstancedMesh` per (model, material) meant 63 of them, i.e. 63 draw calls
+ * **and** 63 separate `count` values to keep in step. Kenney's kit is
+ * untextured -- every material is a flat `baseColorFactor` -- so a vertex
+ * colour reproduces it exactly and nothing is given up visually.
+ *
+ * Returns `null` for an empty group list (a model with nothing but a brake
+ * light, which the caller keeps separate). The returned geometry is freshly
+ * allocated and **owned by the caller**; the inputs are untouched.
+ */
+export function bakeVertexColors(groups: MaterialGroup[]): BufferGeometry | null {
+  if (groups.length === 0) return null;
+
+  const parts = groups.map((group) => {
+    const geometry = group.geometry.clone();
+    const position = geometry.getAttribute('position');
+    const colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      colors[i * 3] = group.color.r;
+      colors[i * 3 + 1] = group.color.g;
+      colors[i * 3 + 2] = group.color.b;
+    }
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    return geometry;
+  });
+
+  const merged = mergeGeometries(parts, false);
+  // The clones were scratch; only `merged` survives.
+  for (const part of parts) part.dispose();
+  if (!merged) {
+    throw new Error(
+      `bakeVertexColors: failed to merge ${parts.length} group(s) (${groups.map((g) => g.materialName).join(', ')})`,
+    );
+  }
+  return merged;
 }

@@ -96,3 +96,52 @@ describe('LayoutState', () => {
     expect(() => state.selectEdgeOption(lockedEdge.id, lockedEdge.options[0]!.id)).toThrow();
   });
 });
+
+describe('LayoutState scoring baseline', () => {
+  it('isEdited is false on a fresh state and after reverting back', () => {
+    const state = new LayoutState(loadScenario());
+    expect(state.isEdited()).toBe(false);
+    const original = state.scenario.edges.find((e) => e.id === 'eF5')!.selected;
+    state.selectEdgeOption('eF5', 'widen');
+    expect(state.isEdited()).toBe(true);
+    state.selectEdgeOption('eF5', original);
+    expect(state.isEdited()).toBe(false);
+  });
+
+  it('isEdited sees a node-only edit', () => {
+    const state = new LayoutState(loadScenario());
+    state.selectNodeOption('n11', 'allStop');
+    expect(state.isEdited()).toBe(true);
+  });
+
+  it('baselineScenario carries the construction-time selections, not the edits', () => {
+    const state = new LayoutState(loadScenario());
+    const before = state.baselineScenario();
+    state.selectEdgeOption('eF5', 'widen');
+    state.selectNodeOption('n11', 'allStop');
+
+    const baseline = state.baselineScenario();
+    expect(baseline.edges.find((e) => e.id === 'eF5')!.selected).toBe(
+      before.edges.find((e) => e.id === 'eF5')!.selected,
+    );
+    expect(baseline.nodes.find((n) => n.id === 'n11')!.selected).toBe(
+      before.nodes.find((n) => n.id === 'n11')!.selected,
+    );
+    // ...and the live scenario still holds them.
+    expect(state.scenario.edges.find((e) => e.id === 'eF5')!.selected).toBe('widen');
+  });
+
+  it('baselineScenario is a copy: mutating it leaves the live scenario alone', () => {
+    const state = new LayoutState(loadScenario());
+    const baseline = state.baselineScenario();
+    baseline.edges[0]!.selected = 'tampered';
+    expect(state.scenario.edges[0]!.selected).not.toBe('tampered');
+  });
+
+  it('a reverted layout produces a baseline identical to the live scenario', () => {
+    const state = new LayoutState(loadScenario());
+    state.selectEdgeOption('eF5', 'widen');
+    state.revertAll();
+    expect(state.baselineScenario()).toEqual(state.scenario);
+  });
+});

@@ -136,6 +136,13 @@ function buildMergeDiverge(
 
   for (const li of mainIn) {
     for (const lo of mainOut) {
+      // Never wire an edge back into itself. `buildIntersection` has always
+      // skipped this; here it was missed, and downtown has merge/diverge
+      // nodes where a *two-way* street is one of the main approaches
+      // (N Akard at Woodall Rodgers), so e0300 forward was connected to
+      // e0300 backward -- a U-turn, and `connectorCurve` on two nearly
+      // antiparallel lane ends 10 m apart produced a 6.6 km connector.
+      if (approachEdge(li) === approachEdge(lo)) continue;
       for (let i = 0; i < li.length; i++) {
         const a = li[i];
         const b = lo[Math.min(i, lo.length - 1)];
@@ -166,6 +173,7 @@ function buildMergeDiverge(
     for (const li of ins.values()) {
       if (approachEdge(li) !== branchEdge) continue;
       for (const lo of mainOut) {
+        if (approachEdge(li) === approachEdge(lo)) continue;
         const targets = sideLeft ? lo : [...lo].reverse();
         // Ramp traffic may merge into any main lane (it picks the one its route needs).
         for (const a of li) {
@@ -181,6 +189,7 @@ function buildMergeDiverge(
       const first = lo[0];
       if (!first) continue;
       for (const li of mainIn) {
+        if (approachEdge(li) === approachEdge(lo)) continue;
         const src = sideLeft ? li[0] : li[li.length - 1];
         if (!src) continue;
         makeConnector(node.id, src, first, 'through', true, connectors, branchIds);

@@ -20,6 +20,19 @@ import { headingAtEnd, headingAtStart, polylineLength, round2 } from '@web/geome
 
 const RING_SAMPLES = 16;
 const TWO_PI = Math.PI * 2;
+/**
+ * Stations closer than this along the ring are the same station.
+ *
+ * Grouping used to need *exactly* equal bearings, which is fine on a grid
+ * where approaches are 90 degrees apart, but downtown Dallas has junctions
+ * whose legs meet at a couple of tenths of a degree -- a 0.08 m ring section
+ * at a 16 m radius, which the degeneracy guard below (rightly) refuses to
+ * emit. That made `roundabout` a *crash* on every such node rather than a
+ * bad option, so near-coincident bearings now merge the same way identical
+ * ones always did. Kept comfortably above the 0.5 m guard so grouping, not
+ * the guard, is what handles this.
+ */
+const MIN_RING_ARC_M = 1;
 
 function normalizeBearing(theta: number): number {
   let b = theta % TWO_PI;
@@ -78,13 +91,14 @@ export function buildRoundabout(
   // output is stable regardless of scenario iteration order.
   raw.sort((a, b) => a.bearing - b.bearing || a.lane.id.localeCompare(b.lane.id));
 
-  // Group exact-equal bearings into one station: PRD rule 10 lets several
-  // entries (or exits) share a station, picking up a merge conflict with
-  // each other in that case.
+  // Group equal (and near-equal) bearings into one station: PRD rule 10 lets
+  // several entries (or exits) share a station, picking up a merge conflict
+  // with each other in that case.
+  const stationEps = MIN_RING_ARC_M / radius;
   const stations: Station[] = [];
   for (const r of raw) {
     const last = stations[stations.length - 1];
-    if (last && last.bearing === r.bearing) {
+    if (last && r.bearing - last.bearing < stationEps) {
       if (r.kind === 'entry') last.entries.push(r.lane);
       else last.exits.push(r.lane);
     } else {
@@ -93,6 +107,17 @@ export function buildRoundabout(
       else st.exits.push(r.lane);
       stations.push(st);
     }
+  }
+
+  // The gap the loop above cannot see: the last station wrapping round to the
+  // first. Fold it in the same direction the sort ran, so the surviving
+  // station keeps the lower bearing.
+  const firstSt = stations[0];
+  const lastSt = stations[stations.length - 1];
+  if (stations.length > 1 && firstSt && lastSt && firstSt.bearing + TWO_PI - lastSt.bearing < stationEps) {
+    firstSt.entries.unshift(...lastSt.entries);
+    firstSt.exits.unshift(...lastSt.exits);
+    stations.pop();
   }
 
   const n = stations.length;

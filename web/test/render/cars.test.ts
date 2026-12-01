@@ -1,7 +1,14 @@
 /**
- * Exercises the pure parts of car rendering (`carsCore.ts`) -- slot
- * allocation and x/y interpolation -- without touching the Three.js wrapper
- * (`cars.ts`), so these run with no GPU and no DOM.
+ * Exercises the pure part of car rendering (`carsCore.ts`) -- the x/y
+ * interpolation rule -- without touching the Three.js wrapper (`cars.ts`), so
+ * these run with no GPU and no DOM.
+ *
+ * `SlotAllocator`'s tests used to live here. Both it and `ModelSlotTracker`
+ * are gone: `cars.ts` reassigns dense per-model instance indices every frame
+ * instead of keeping stable per-car slots. The invariant that replaced them
+ * -- `count` equals the live car total -- is a property of the Three.js
+ * wrapper, so it is pinned in `carsView.test.ts` and
+ * `carsModelMeshes.test.ts` rather than here.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -13,56 +20,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { CompiledNetwork } from '@shared/network.js';
-import { interpolateCarPose, MAX_INTERP_DISTANCE_M, SlotAllocator } from '@web/render/carsCore.js';
+import { interpolateCarPose, MAX_INTERP_DISTANCE_M } from '@web/render/carsCore.js';
 import { buildPathLookup, samplePath } from '@web/render/pathLookup.js';
 
 function car(overrides: Partial<TickCar>): TickCar {
   return { vehicleId: 0, pathIndex: 0, s: 0, speed: 10, flags: 0, ...overrides };
 }
-
-describe('SlotAllocator', () => {
-  it('allocates stable slots per id, reusing an id\'s existing slot', () => {
-    const a = new SlotAllocator(4);
-    const s1 = a.allocate(10);
-    const s2 = a.allocate(20);
-    expect(a.allocate(10)).toBe(s1); // same id -> same slot
-    expect(s1).not.toBe(s2);
-  });
-
-  it('releases ids absent from the present set, and reuses their slots', () => {
-    const a = new SlotAllocator(4);
-    const s1 = a.allocate(10);
-    a.allocate(20);
-    const freed = a.release(new Set([20])); // 10 is gone
-    expect(freed).toEqual([s1]);
-    expect(a.slots.has(10)).toBe(false);
-    expect(a.slots.has(20)).toBe(true);
-
-    const s3 = a.allocate(30);
-    expect(s3).toBe(s1); // the freed slot is reused
-  });
-
-  it('is correct whether or not ids are recycled: a released id re-allocated later gets a fresh slot assignment', () => {
-    const a = new SlotAllocator(4);
-    const first = a.allocate(10);
-    a.release(new Set());
-    const second = a.allocate(10); // same numeric id comes back after being gone
-    // Nothing requires this to differ from `first` -- the point is it's a
-    // deliberate, correct allocation either way, not a stale leftover.
-    expect(a.slots.get(10)).toBe(second);
-    void first;
-  });
-
-  it('grows capacity instead of throwing when the free list runs out', () => {
-    const a = new SlotAllocator(2);
-    a.allocate(1);
-    a.allocate(2);
-    expect(a.capacity).toBe(2);
-    a.allocate(3); // forces a grow
-    expect(a.capacity).toBeGreaterThan(2);
-    expect(a.slots.size).toBe(3);
-  });
-});
 
 describe('interpolateCarPose', () => {
   // A straight 10m polyline along +x, so x = s, y = 0, heading = [1, 0].

@@ -9,7 +9,7 @@ import type { Network } from '../src/network.js';
 import { Sim } from '../src/sim.js';
 import { currentPath, lengthOf, type Car } from '../src/traffic.js';
 import { VEHICLE_PARAMS } from '../src/vehicles.js';
-import { grid, preset, readPreset, yieldJunction } from './fixtures.js';
+import { grid, preset, readPreset, shortBlock, yieldJunction } from './fixtures.js';
 
 const connectorsOf = (net: Network) =>
   new Map(net.paths.filter((p): p is ConnectorPath => p.kind === 'connector').map((p) => [p.id, p]));
@@ -155,6 +155,9 @@ describe('safety on the test grid (30 min per preset)', () => {
     ['afternoon', readPreset('afternoon')],
     ['night', readPreset('night')],
     ['morning + trucks', { ...readPreset('morning'), vehicleMix: MIX }],
+    // A semi turning off with its tail still on the lane used to be driven through
+    // by the car behind going another way (fixed in S6: tails across a split).
+    ['night + trucks', { ...readPreset('night'), vehicleMix: MIX }],
   ];
   for (const [label, p] of cases) {
     it(`${label}: no crossings, no overlaps, nobody runs a red or a stop sign`, () => {
@@ -263,5 +266,49 @@ describe('throughput with control on', () => {
         expect(sim.counts().gridlockRemovals, `${id} seed ${seed}`).toBe(0);
       }
     }
+  });
+});
+
+describe("don't block the box: a block shorter than one vehicle", () => {
+  /** Vehicles finished in 10 min across a `middleLength`-metre block. */
+  function through(middleLength: number): { finished: number; left: number } {
+    const p = preset({ spawnRate: { unit: 'vehiclesPerMinute', curve: [[0, 12], [600, 12], [601, 0], [1e9, 0]] } });
+    const sim = new Sim(shortBlock(middleLength), p, 20261201, { gridlockSec: Infinity });
+    sim.run(600);
+    for (let m = 0; m < 30 && (sim.cars.length > 0 || sim.waitingCount > 0); m++) sim.run(60);
+    return { finished: sim.counts().finished, left: sim.cars.length + sim.waitingCount };
+  }
+
+  // A car is 4.5 m and wants a 2 m gap, so a 6 m block can never offer the
+  // 6.5 m `hasRoom` asks for. Demanding it refuses the movement forever: this
+  // is what deadlocked downtown Dallas, where 139 lanes are under 8.5 m and
+  // the map never drained however long it ran.
+  it('a 6 m block still passes traffic and drains', () => {
+    const r = through(6);
+    expect(r.left).toBe(0);
+    expect(r.finished).toBeGreaterThan(50);
+  });
+
+  it('even a 2.8 m block — the shortest downtown compiles — drains', () => {
+    expect(through(2.8).left).toBe(0);
+  });
+
+  it('an ordinary block is unaffected', () => {
+    const long = through(60);
+    expect(long.left).toBe(0);
+    expect(long.finished).toBeGreaterThan(50);
+  });
+
+  it('still admits only one vehicle at a time: a short block never holds two', () => {
+    const p = preset({ spawnRate: { unit: 'vehiclesPerMinute', curve: [[0, 30], [1e9, 30]] } });
+    const net = shortBlock(6);
+    const middle = net.byId.get('middle')!;
+    const sim = new Sim(net, p, 20261201);
+    let worst = 0;
+    for (let i = 0; i < 6000; i++) {
+      sim.step();
+      worst = Math.max(worst, sim.cars.filter((c) => currentPath(c) === middle).length);
+    }
+    expect(worst).toBe(1);
   });
 });

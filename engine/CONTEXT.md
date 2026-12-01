@@ -5,8 +5,9 @@ Kept up to date per milestone, so a new session (or Sashank) can pick up without
 Spec references are to `FlowState-PRD.md`. Commands run from the repo root.
 
 **Status (2026-11-28):** S1–S5, vehicle sizes and S7 merged to `main` (PRs #8, #9); Dev's front end merged (PR #10). **S8 + S9 ✅** merged to `main` (PR #11). **S10 ✅ on the test grid**, merged to `main` (PR #12).
-**S6 engine side ✅** on `backend` (ring format sent to Dev 11/28; waiting on his OK and compile rule 10).
-Next: re-run S10 on downtown once it's imported (Sun 11/29); run real roundabouts on the test grid once compile rule 10 lands.
+**S6 ✅ end to end** (11/30): Dev's compile rule 10 merged; compiled roundabouts at n01/n02/n11/n22 tested in the engine (see S6).
+**Scoring ✅ engine side** on `backend` (11/30): the engine computes scores against a shadow baseline run. It needs Dev's OK on the `shared/messages.ts` additions and his UI (send `baseline`, show the panel).
+Next: re-run S10 on downtown once it's imported.
 
 ---
 
@@ -46,6 +47,7 @@ seed ─────────────────────────
 | `src/control.ts` | S5 | Intersection control: signal plans, vehicle bodies, the gate (signals, stops, yields, merges, don't block the box; roundabout entries, S6). |
 | `src/sim.ts` | S3 | `Sim` class tying it all together. |
 | `src/stats.ts` | S7 | Per-path stats for the heatmap (speed ratio, occupancy, queue length, flow). |
+| `src/score.ts` | D11 | Scores (PRD §9.2): run summaries and the edited-vs-baseline comparison. |
 | `src/metrics.ts` | S8 | Control delay per node, max queue per path, HCM level-of-service helper. |
 | `src/host.ts` | S7 | `EngineHost`: the §7.6 protocol + real-time loop, with injected post / clock / timer (testable in Node). |
 | `src/worker.ts` | S7 | Web Worker entry: wires `self` to `EngineHost`. This is what the front end loads. |
@@ -110,7 +112,7 @@ seed ─────────────────────────
 - **Rules for every control:**
   - don't enter while any `cross` or `merge` conflict connector is occupied;
   - give way (critical gap) to each connector in `mustYieldTo`;
-  - **don't block the box:** the outgoing lane needs room for length + min gap, after subtracting vehicles already on connectors into it, unless its rear vehicle is moving faster than 3 m/s.
+  - **don't block the box:** the outgoing lane needs room for length + min gap, after subtracting vehicles already on connectors into it, unless its rear vehicle is moving faster than 3 m/s. **Exception: a lane shorter than one vehicle + gap.** It can never offer that room, so requiring it refuses the movement forever. An empty one admits a single vehicle, which overhangs into the junction behind it — what happens on a block that short. `claimed` still keeps the second vehicle out. Downtown Dallas has 139 lanes under 8.5 m (the compile's `MIN_LANE_LENGTH` floor is 6 m, just under the 6.5 m a car needs); without this the map deadlocked and never drained, whatever the demand. Covered by `shortBlock` in `engine/test/fixtures.ts`.
 - **`mustYieldTo`** = the data's `yieldTo`, plus a deterministic tie-break: where two conflicting connectors have no yield relation either way (same phase at a signal, or any unsignalled control except all-way stop), the higher-index one yields. Without it both could enter in the same step.
 - **Signals:** fixed 60 s cycle, phases in array order, green ∝ distinct incoming lanes per phase, then 3 s yellow and 1 s all-red. Single-phase signals (`n10`) are always green. All offsets are 0 for now (S10 knob). Yellow means go only if you can't stop (v²/2b > distance). Red means stop. Protected-left is the same code with 4 phases.
 - **Permissive turns** yield to `yieldTo` traffic with a 4 s gap, using real arrival time = distance ÷ speed. A **stopped or crawling** priority vehicle (< 0.5 m/s) only counts if it could actually go: its own gate is open and IDM would accelerate it ≥ 0.3 m/s². Then use its time from rest. Otherwise a left-turner could wait forever on an oncoming car stuck behind a full lane.
@@ -261,7 +263,22 @@ Plus: gridlock tests are back to **0 removals** for every tuned preset (3 seeds,
 - `metrics.ts`: free-flow time for control delay now adds every connector crossed at the node (lane → entry → ring … → exit → lane), not just the first. Otherwise ring travel time counted as delay (5–8 s per car).
 - `test/trap.ts`: no longer filters roundabout options. Until compile rule 10 lands they show as "skip …" lines.
 
-**Not added:** an "only exit if there's room" rule. If a departure lane fills, a ring car waits on the ring and blocks it (a real roundabout failure). The fixture never hits it; check again on the test grid once real roundabouts compile.
+**On the test grid (11/30, Dev's compile rule 10, all presets with the truck mix).** Running the real compiled roundabouts found four bugs, all fixed:
+1. **Exit backs up onto the ring** (n02, morning: 1st Ave toward the n01 bottleneck fills; ~40 min of ring-stopped time). Added the exit-room rule: an entry only goes if its departure lane has room after every vehicle already on that roundabout heading to the same lane (`exitClaimed` in `control.ts`). Ring stops → 0; the wait moves to the entries, where it belongs.
+2. **Semi tail across a short exit.** The diverging-tail check only looked one path down the other branch; a semi can have its front on the departure lane and its tail still on the ring. Now it follows the branch until it covers a full semi (25 m).
+3. **Same tail problem at ordinary lane ends (an S5 bug).** A semi turning at n21 with its tail still on the lane got driven through by the car behind going another way. Only shows at night with trucks, which no test ran. The tail check now runs at every split, not just on rings. Cost: 1–6% more total delay on the grid (the real cost of waiting behind turning semis). Added "night + trucks" to the S5 safety tests.
+4. **Semis never spawning** (n22, morning: 8 vehicles stuck forever with gridlock removal off). A lane-start spawn entered at the full limit (15.65 m/s) 78 m before a 6.7 m/s entry, which a semi can't brake for comfortably, so insertion was refused even on an empty map. `Sim.comfortableEntrySpeed`: spawns enter no faster than they can comfortably brake for what's ahead.
+
+Results after the fixes: no overlaps, ring traffic never held, every layout drains. One gridlock removal remains at n22 morning: a truck waiting > 300 s at the n02 all-way stop behind the n01 jam (not the roundabout; it drains when removal is off).
+
+| Roundabout at | Morning | Afternoon | Night |
+|---|---|---|---|
+| n01 1st & B | 12 s B | 8 s A | 6 s A |
+| n02 1st & A | 44 s E (exit into the n01 queue) | 6 s A | 8 s A |
+| n11 2nd & B | 5 s A | 8 s A | 24 s C |
+| n22 3rd & A | 6 s A | 6 s A | 8 s A |
+
+**Trap finder with roundabouts (morning, 6 seeds):** a roundabout at **n01 is the best edit on the map (−38% total delay, better every seed)**; n22 −8% every seed. After fix 3, the eF3 left-turn lane is +7% on average but better in one seed ("mixed"), so it's no longer a clean trap. The one capacity-adding edit worse in every seed is the **protected-left signal at n02 (+15%)**. `tuning.test.ts` now checks n02 protected-left (worse), e1b left-turn lane (better) and the n01 roundabout (better), seeds 1–3.
 
 **Results (fixture, 30 min, 90/8/2 car/truck/semi mix):**
 
@@ -274,6 +291,44 @@ Plus: gridlock tests are back to **0 removals** for every tuned preset (3 seeds,
 No gridlock, and everything drains once arrivals stop, even at 35/min. A lone car shows about 4 s of delay: the slow-down to ring speed, which counts as geometric delay.
 
 **Tests (`test/roundabout.test.ts`):** loader accepts the exception and still rejects it elsewhere; exits for a right turn, left turn and U-turn; at 6/15/25 per min: no overlaps, ring cars never held, entries only with a 4 s gap, no gridlock removals; drains at 35/min; semis fit; lone-car delay < 5 s; beats the all-way stop by more than 2× at light demand (LOS A/B on the stop table).
+
+## Scoring (2026-11-30; PRD §9.2, D11 taken over from Dev)
+**Question it answers:** did the player's layout make traffic better than the real one?
+
+**Shadow baseline.** `LoadMessage.baseline` (new, optional) carries the compile of the scenario with every element on "Current". The host builds a second `Sim` from it with the same preset and seed, and steps it in lockstep with the edited run, `skip` included. Every `metrics` message carries `scores` (new, optional `Metrics.scores`). Ticks and stats still come only from the edited run. Without a baseline, every part is 50 and `scores.baseline` is null. A broken baseline posts an `error` prefixed with `baseline:`. Cost: about 2× CPU.
+
+**The formula** (`score.ts`), on running totals since load at the same sim time:
+`part = 50 + 50 · clamp(log2(baseline / edited), −1, 1)` for lower-is-better measures (the ratio flips for higher-is-better). 50 = no change, half as bad = 100, twice as bad = 0. Symmetric and easy to say out loud.
+
+| Score | Part (weight) | Measure | Floor |
+|---|---|---|---|
+| Efficiency | delay (50%) | total vehicle delay incl. on-map and waiting (`Sim.totalDelaySec`) | 0.05 veh-h |
+| | throughput (25%) | trips finished | 5 |
+| | LOS (25%) | share of busy nodes (≥ 20 served) at LOS D or better | 0.05 |
+| Happiness | travelTime (40%) | mean TTI (trip time incl. entry wait ÷ free flow) | 0 |
+| | stopped (40%) | mean stopped s per finished trip | 1 s |
+| | penalties (20%) | 5 × gridlock removals + parking failures + vehicles waiting to enter | 20 |
+
+- Overall = the mean of the two.
+- **Floors** are added to both sides so near-zero values don't swing a part: one gridlock removal against none puts penalties at about 34, not 0.
+- `ready` stays false until both runs have finished 20 trips (about 5 min into morning).
+- `Sim.tripTotals` keeps running TTI and stopped totals, because `takeCompleted()` drains.
+- No bike/transit bonus: the engine never sees those lanes. The UI can add one.
+
+**Results (test grid, tuned morning, 30 min, seeds 1–3):**
+
+| Edit | Delay change | Efficiency | Happiness | Overall |
+|---|---|---|---|---|
+| none | 0% | 50 | 50 | 50 |
+| n01 roundabout | −33% | 65 | 79 | 72 |
+| e1b left-turn lane | −22% | 59 | 68 | 63 |
+| n22 roundabout | −12% | 55 | 59 | 57 |
+| eF3 left-turn lane | +2% (mixed) | 49 | 50 | 50 |
+| **n02 protected left (the trap)** | **+18%** | **43** | **39** | **41** |
+
+Throughput barely moves: the grid is demand-limited, so nearly everyone finishes either way. Delay and stopped time carry the score. `trap.ts` now prints E/H/O per edit.
+
+**Tests (`test/score.test.ts`):** the math (50 when equal, 0/100 at 2×, clamping, floors, `ready`); the unedited layout scores exactly 50; the n02 trap scores below 45 overall, and e1b above 55 and the n01 roundabout above 60 in efficiency, in every seed; the host steps both runs together, scores without a baseline, reports a broken baseline as an error, and is deterministic.
 
 ## Lanes (decision, 2026-11-23)
 - Each lane is its own path, so a vehicle's lane is just its path. **No mid-block lane changes** (PRD §1/§8.3).

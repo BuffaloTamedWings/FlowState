@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import type { Metrics } from '@shared/messages.js';
 import type { CompiledNetwork } from '@shared/network.js';
 import type { Preset } from '@shared/preset.js';
 
@@ -163,5 +164,43 @@ describe('reset', () => {
     client.pause();
     client.reset();
     expect(client.running).toBe(false);
+  });
+});
+
+describe('scoring baseline (PRD §9.2)', () => {
+  /** Loads `network`, optionally against `baseline`, and returns the first `scores` the engine reports. */
+  async function scoresAfterSkip(baseline?: CompiledNetwork) {
+    const transport = new FakeHostTransport();
+    const seen: Array<Metrics['scores']> = [];
+    const client = new EngineClient({
+      transport,
+      onMetrics: (_t, m) => seen.push(m.scores),
+    });
+    await client.load(grid(), morning(), 20261201, baseline);
+    client.skip(300);
+    transport.advance(1000);
+    return seen;
+  }
+
+  it('reports no baseline when none was sent', async () => {
+    const seen = await scoresAfterSkip();
+    expect(seen.length).toBeGreaterThan(0);
+    const s = seen[seen.length - 1]!;
+    expect(s).toBeDefined();
+    expect(s!.baseline).toBeNull();
+    // With nothing to compare against, every part is exactly "no change".
+    for (const part of Object.values(s!.parts)) expect(part).toBe(50);
+  });
+
+  it('runs the baseline in lockstep and scores against it when one is sent', async () => {
+    const seen = await scoresAfterSkip(grid());
+    const s = seen[seen.length - 1]!;
+    expect(s!.baseline).not.toBeNull();
+    // Baseline identical to the edited layout, same preset and seed, so the
+    // two runs must agree exactly -- which is the determinism guarantee as
+    // much as it is a scoring check.
+    expect(s!.baseline!.tripsFinished).toBe(s!.edited.tripsFinished);
+    expect(s!.baseline!.totalDelayVehHours).toBeCloseTo(s!.edited.totalDelayVehHours, 9);
+    expect(s!.overall).toBeCloseTo(50, 9);
   });
 });

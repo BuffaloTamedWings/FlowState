@@ -28,6 +28,7 @@ import {
   type UIToEngine,
 } from '@shared/messages.js';
 import { loadNetwork } from './network.js';
+import { scoreRuns, summarize } from './score.js';
 import { Sim } from './sim.js';
 import { computeStats } from './stats.js';
 import { currentPath } from './traffic.js';
@@ -58,6 +59,8 @@ const METRICS_EVERY = Math.round(METRICS_INTERVAL_SEC / SIM_DT);
 
 export class EngineHost {
   private sim: Sim | null = null;
+  /** The unedited layout, stepped in lockstep with `sim` for scoring (when the UI sends one). */
+  private baseline: Sim | null = null;
   private last: LoadMessage | null = null;
   private running = false;
   private multiplier = 1;
@@ -89,6 +92,11 @@ export class EngineHost {
     return this.running;
   }
 
+  /** The baseline (unedited layout) simulation, if one was loaded. */
+  get baselineSim(): Sim | null {
+    return this.baseline;
+  }
+
   /** The current simulation, for tests and debugging. */
   get current(): Sim | null {
     return this.sim;
@@ -97,8 +105,16 @@ export class EngineHost {
   private load(msg: LoadMessage): void {
     this.pause();
     this.sim = null;
+    this.baseline = null;
     const net = loadNetwork(msg.network);
+    let baseNet = null;
+    try {
+      baseNet = msg.baseline ? loadNetwork(msg.baseline) : null;
+    } catch (err) {
+      throw new Error(`baseline: ${err instanceof Error ? err.message : String(err)}`);
+    }
     this.sim = new Sim(net, msg.preset, msg.seed);
+    this.baseline = baseNet ? new Sim(baseNet, msg.preset, msg.seed) : null;
     this.last = msg;
     this.owed = 0;
     this.io.post({ type: 'ready', pathCount: net.count }, []);
@@ -154,6 +170,7 @@ export class EngineHost {
   private step(sendTick: boolean): void {
     const sim = this.sim!;
     sim.step();
+    this.baseline?.step();
     if (sendTick) this.postTick();
     if (sim.steps % STATS_EVERY === 0 && sendTick) this.postStats();
     if (sim.steps % METRICS_EVERY === 0 && sendTick) this.postMetrics();
@@ -195,6 +212,7 @@ export class EngineHost {
         parkingFailed: c.parkingFailed,
         gridlockRemovals: c.gridlockRemovals,
       },
+      scores: scoreRuns(summarize(sim), this.baseline ? summarize(this.baseline) : null),
     };
     this.io.post({ type: 'metrics', simTime: sim.time, metrics }, []);
   }
