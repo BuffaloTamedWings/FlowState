@@ -1,9 +1,12 @@
 # Demo script — downtown Dallas
 
 Written 2026-11-30 for the Dec 1 / Dec 3 demo, re-measured 2026-12-01 after
-the presets were raised to carry ~500 vehicles at once. Every number here is
-measured: `morning.json`, 30 sim-minutes, scored by `engine/src/score.ts`
-against the unedited layout (50 = no change).
+the presets were raised to carry **~1000 vehicles at once**. Every number
+here is measured: `morning.json`, scored by `engine/src/score.ts` against the
+unedited layout (50 = no change).
+
+**The fix changed with the density.** Stop signs on the side street worked at
+~500 vehicles and stop working at ~1000 — see "why roundabouts now" below.
 
 ## The one thing to know before presenting
 
@@ -24,18 +27,19 @@ framing where the score visibly responds.
 
 ### 1. Set the scene (no edits)
 
-Morning, 1×. Let it fill. The map carries about **500 vehicles at once** and
-clears **2,118 trips in 30 minutes**, but each one takes **2.8× its
+Morning, 1×. Let it fill. The map carries about **1000 vehicles at once** and
+clears **2,742 trips in 30 minutes**, but each one takes **3.7× its
 free-flow time**. Congestion here is spread across the grid rather than piled
 into one failing junction.
 
-Numbers on screen: ~500 cars, 2,118 of 3,026 trips finished, 0 parking
-failures, **14 gridlock removals**.
+Numbers on screen: ~1000 cars, 2,742 of 4,797 trips finished, 0 parking
+failures, **46 gridlock removals**.
 
-Those 14 are worth a sentence if anyone asks: a vehicle stopped for five
-unbroken minutes is removed (PRD §8.5), and at this density a handful get
-genuinely stuck. It is 0.7% of trips. At the old, much lighter demand it was
-zero — carrying 500 vehicles is what buys the congestion worth fixing.
+Those 46 are worth a sentence if anyone asks: a vehicle stopped for five
+unbroken minutes is removed (PRD §8.5), and at this density some get
+genuinely stuck. It is 1.7% of trips. At the original much lighter demand it
+was zero — carrying 1000 vehicles is what buys the congestion worth fixing,
+and 892 more are still queued waiting to get on the map at all.
 
 ### 2. The trap — the "obvious upgrade" that backfires
 
@@ -44,9 +48,10 @@ with protected left turns** — 9 of the 10 offer it. Run.
 
 | | |
 |---|---|
-| **Overall** | **45.2** |
-| Efficiency | 46.8 |
-| Happiness | 43.6 |
+| **Overall** | **43.4** |
+| Efficiency | 45.3 |
+| Happiness | 41.4 |
+| Total delay | **+7.3%** |
 
 This is the demo's best moment. Protected lefts sound like a strict upgrade —
 they are what a city actually installs on a busy corridor — but giving left
@@ -54,42 +59,72 @@ turns their own phase costs every other movement green time, and down a whole
 street that compounds into more delay, not less. Score and reality agree:
 both say worse.
 
-### 3. The fix — give the side streets a stop sign
+### 3. The fix — put roundabouts in
 
-Revert all. Walk the same street and set **Stop signs on side street**
-wherever it is offered — 5 of the 10. Run.
+Revert all. Walk the same street and set **Roundabout** wherever it is
+offered — 4 of the 10. Run.
 
 | | |
 |---|---|
-| **Overall** | **50.5** |
-| Efficiency | 50.5 |
-| Happiness | 50.4 |
+| **Overall** | **51.8** |
+| Efficiency | 50.9 |
+| Happiness | 52.7 |
+| Total delay | **−1.7%** |
 
-Stopping the side street instead of cycling a signal keeps the main road
-running. Smaller in magnitude than the trap, and worth saying out loud: it is
+A roundabout never stops traffic that has a gap to take, so it keeps serving
+vehicles at a density where a signal spends most of its cycle showing red to
+somebody. They also read well on screen — the geometry changes visibly, not
+just the timing.
+
+Still smaller in magnitude than the trap, and worth saying out loud: it is
 easier to make traffic worse than better, which is the honest lesson of the
 whole project.
 
-What the room sees is the contrast — **45.2 → 50.5 on the same street, same
-camera**, over five points.
+What the room sees is the contrast — **43.4 → 51.8 on the same street, same
+camera**, over eight points.
+
+### Why roundabouts now, and not stop signs
+
+At ~500 vehicles, stop signs on the side street scored **50.5**: holding the
+side street keeps the main road moving. At ~1000 the same edit scores
+**48.7** — *worse* than doing nothing. A stop sign makes every vehicle halt
+and pull away from rest, which costs capacity the network no longer has to
+spare once it is near saturation.
+
+Measured alternatives on Main Street at this density, for reference:
+
+| edit | overall | total delay | junctions |
+|---|---|---|---|
+| **roundabout** | **51.8** | **−1.7%** | 4 |
+| left-turn lanes | 49.6 | −0.3% | 2 edges |
+| widen | 49.3 | +0.4% | 4 edges |
+| stop signs | 48.7 | +0.2% | 5 |
+| protected left | 43.4 | +7.3% | 9 |
+
+Adding lanes barely registers; changing how the junction yields is what
+moves the number. That is a good thing to be able to say out loud.
 
 ### Main Street, west to east
 
 All ten are currently plain signals. `PL` = offers protected-left (the trap),
-`STOP` = offers stop-signs-on-side-street (the fix).
+`RBT` = offers a roundabout (the fix), `STOP` = offers stop signs.
 
 | id | position | offers | junction |
 |---|---|---|---|
 | `n0108` | (−682, −254) | PL | Main at North Houston |
 | `n0134` | (−517, −210) | PL | Main at North Market |
-| `n0135` | (−436, −187) | PL **STOP** | Main at South Austin |
-| `n0136` | (−352, −165) | PL | Main at North Lamar |
+| `n0135` | (−436, −187) | PL · STOP | Main at South Austin |
+| `n0136` | (−352, −165) | PL · **RBT** | Main at North Lamar |
 | `n0066` | (−224, −130) | PL | Main at North Griffin |
-| `n0137` | (−42, −81) | PL **STOP** | Main at North Field |
-| `n0138` | (91, −44) | PL **STOP** | Main at North Akard |
+| `n0137` | (−42, −81) | PL · **RBT** · STOP | Main at North Field |
+| `n0138` | (91, −44) | PL · **RBT** · STOP | Main at North Akard |
 | `n0139` | (317, 16) | PL | Main at North Ervay |
-| `n0098` | (449, 53) | PL **STOP** | Main at North Saint Paul |
-| `n0094` | (594, 91) | **STOP** | Main at North Harwood |
+| `n0098` | (449, 53) | PL · STOP | Main at North Saint Paul |
+| `n0094` | (594, 91) | **RBT** · STOP | Main at North Harwood |
+
+The four roundabouts are `n0136`, `n0137`, `n0138`, `n0094` — one at the west
+end of the core, two in the middle, one at the east end, so the camera still
+walks the street.
 
 ### Why a street and not the busiest junctions
 
@@ -124,13 +159,13 @@ What it reports today:
 
 | preset | trap | fix | swing | cars on the map |
 |---|---|---|---|---|
-| morning | 45.2 | 50.5 | 5.3 | ~500 |
-| night | — | — | — | ~440 |
-| afternoon | — | — | — | ~370 |
+| morning | 43.4 | 51.8 | 8.4 | ~1000 |
+| night | — | — | — | ~920 |
+| afternoon | — | — | — | ~590 |
 
-(Night and afternoon were re-measured for vehicle count after the demand
-change but not re-scored; run the dry run with `--preset` if you intend to
-switch.)
+The dry run defaults to the roundabout fix; `--fix yield` reproduces the old
+stop-sign one. Night and afternoon were re-measured for vehicle count but not
+re-scored — run `--preset night` if you intend to switch.
 
 **All three times of day work**, so switching is safe if the room asks.
 

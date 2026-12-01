@@ -38,6 +38,10 @@ const ROOT = resolve(import.meta.dirname, '..');
 const street = arg('street', 'Main Street');
 const presetId = arg('preset', 'morning');
 const minutes = Number(arg('minutes', '10'));
+/** Which control the "fix" stage applies. Roundabouts beat stop signs once the
+ *  map is carrying ~1000 vehicles: stop signs cost capacity the network no
+ *  longer has to spare. See docs/demo-script.md. */
+const fixControl = arg('fix', 'roundabout');
 
 const scenario = JSON.parse(
   readFileSync(resolve(ROOT, 'data/scenarios/downtown-dallas.scenario.json'), 'utf8'),
@@ -113,7 +117,7 @@ console.log(`warm-up target: t=${warmupTargetSec(preset)} s (the sim skips here 
 const stages: Stage[] = [];
 stages.push(await stage('1. unedited (sets the scene)', null));
 stages.push(await stage('2. the trap  — protected-left signals', 'signalProtectedLeft'));
-stages.push(await stage('3. the fix   — stop signs on side street', 'yield'));
+stages.push(await stage(`3. the fix   — ${fixControl}`, fixControl));
 
 for (const s of stages) {
   console.log(`${s.label}`);
