@@ -23,7 +23,34 @@ car meshes landed in step 11.
 
 ---
 
-## 1. Cars draw the full 2048-slot capacity every frame — **do this first**
+## 1. Cars draw the full 2048-slot capacity every frame — **done**
+
+> **Fixed.** `cars.ts` now hands out dense per-model instance indices every
+> frame and sets each mesh's `count` to that model's live car total;
+> `headlights.ts` takes the live count in `commit()`. Each model's material
+> groups are merged into one vertex-coloured body mesh (`bakeVertexColors`),
+> with the `lightBack` group held out so brake lights can still be tinted per
+> instance. Measured against the real GLBs:
+>
+> | | before | after |
+> |---|---|---|
+> | car `InstancedMesh`es | 55 | **14** |
+> | drawn instances, 40 cars | 112,640 | **80** |
+> | vertex invocations / frame, 40 cars | **85.1 M** | **237 k** |
+> | vertex invocations / frame, 1000 cars | 85.1 M | **5.9 M** |
+>
+> A thousand cars now cost a fourteenth of what forty used to. `SlotAllocator`
+> and `ModelSlotTracker` are deleted — stable per-car slots bought nothing,
+> since every live car's matrix is rewritten every frame anyway, and density is
+> what lets `count` track live cars. Instance buffers also upload only their
+> live prefix (`addUpdateRange`) instead of re-sending the whole 8.3 MB matrix
+> buffer every frame. Culling is unchanged and still off, deliberately: one
+> mesh per model spans the whole network, so a correct bounding sphere would
+> be on screen essentially always.
+>
+> The original diagnosis follows.
+
+### Diagnosis
 
 `web/src/render/cars.ts` builds **63 `InstancedMesh`es** (8 models x ~8 glTF
 material groups each; counted from the GLBs) and sets `count = capacity` at
@@ -134,5 +161,5 @@ Expect draw calls **7,040 -> ~50** and the load stall to roughly vanish.
 
 ## Order
 
-1 then 2. They are independent and both mechanical; 1 is the smaller change and
+1 done, 2 next. They are independent and both mechanical; 1 is the smaller change and
 the bigger win. 3 can ride along with either.

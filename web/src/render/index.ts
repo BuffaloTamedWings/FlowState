@@ -57,7 +57,7 @@ export { frameBounds } from './camera.js';
 export { buildPathLookup, samplePath } from './pathLookup.js';
 
 export type { CarPose } from './carsCore.js';
-export { interpolateCarPose, SlotAllocator } from './carsCore.js';
+export { interpolateCarPose } from './carsCore.js';
 
 export type { CarsView } from './cars.js';
 export { createCarsView } from './cars.js';

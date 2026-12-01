@@ -12,6 +12,10 @@
  * indexed `slot * 2` (left lamp) and `slot * 2 + 1` (right lamp). The slot
  * numbers are `cars.ts`'s own — this view never allocates, it is told which
  * slot to write — so the lamps can never drift out of lockstep with the cars.
+ * Those slots are dense and reassigned every frame (see the header of
+ * `cars.ts`), which is why `commit` takes the live car count: `count` has to
+ * track the cars on the map, not the capacity, or the GPU runs the vertex
+ * shader for every unused lamp in the buffer.
  *
  * Everything about the look (radius, forward stretch, offsets, colours,
  * opacity) is in `theme.cars`, and the whole thing switches off with
@@ -83,10 +87,15 @@ export interface HeadlightsView {
    * meters.
    */
   place(slot: number, x: number, y: number, headingX: number, headingY: number, length: number): void;
-  /** Blanks both lamp pairs for a slot whose car has left the map. */
-  hideSlot(slot: number): void;
-  /** Flushes the instance matrices to the GPU. Call once per frame, after the last `place`. */
-  commit(): void;
+  /**
+   * Flushes the instance matrices to the GPU and sets each mesh's `count` to
+   * `liveCarCount * 2` lamps. Call once per frame, after the last `place`.
+   *
+   * `count` is what keeps the per-frame cost proportional to the cars on the
+   * map rather than to the capacity -- a zero-scaled instance still runs the
+   * vertex shader. See the header of `cars.ts`.
+   */
+  commit(liveCarCount: number): void;
   dispose(): void;
 }
 
@@ -114,16 +123,16 @@ export function createHeadlightsView(carCapacity: number): HeadlightsView {
   let enabled = false;
   root.visible = false;
 
-  // These three must be initialised *before* the `makeMesh` calls below.
-  // `makeMesh` is a hoisted function declaration, so calling it earlier in the
-  // body is legal, but it reads `hidden` -- and a `const` is in its temporal
-  // dead zone until its own line runs. Declaring them after the calls threw
-  // `ReferenceError: Cannot access 'hidden' before initialization` on the first
-  // frame, which took down `createCarsView` -> `startSim` and left the whole UI
-  // inert (every button no-ops when `main.ts`'s `client` is null).
+  // Scratch objects for `placePair`. Keep any const `makeMesh` reads declared
+  // *above* the `makeMesh` calls below: `makeMesh` is a hoisted function
+  // declaration, so calling it earlier in the body is legal, but a `const` is
+  // in its temporal dead zone until its own line runs. That shipped once as
+  // `ReferenceError: Cannot access 'hidden' before initialization` on the very
+  // first frame, which took down `createCarsView` -> `startSim` and left the
+  // whole UI inert (every button no-ops when `main.ts`'s `client` is null).
+  // `makeMesh` happens to read nothing now, which is why these sit here.
   const matrix = new Matrix4();
   const scale = new Vector3();
-  const hidden = new Matrix4().makeScale(0, 0, 0);
 
   let capacity = Math.max(1, carCapacity);
   let front = makeMesh(frontMaterial, capacity);
@@ -132,10 +141,12 @@ export function createHeadlightsView(carCapacity: number): HeadlightsView {
 
   function makeMesh(material: MeshBasicMaterial, cap: number): InstancedMesh {
     const mesh = new InstancedMesh(geometry, material, cap * LAMPS_PER_CAR);
-    mesh.count = cap * LAMPS_PER_CAR;
+    // Starts at zero and only rises to the live lamp total in `commit`, so
+    // the freshly-allocated instances past that are never drawn. That is both
+    // why no zero-fill is needed and why there is no `hideSlot`: a lamp pair
+    // "disappears" by falling outside `count`, not by being blanked.
+    mesh.count = 0;
     mesh.frustumCulled = false; // instances move every frame; the bounding sphere is meaningless
-    for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, hidden);
-    mesh.instanceMatrix.needsUpdate = true;
     return mesh;
   }
 
@@ -200,23 +211,24 @@ export function createHeadlightsView(carCapacity: number): HeadlightsView {
     },
     place(slot: number, x: number, y: number, headingX: number, headingY: number, length: number): void {
       if (!enabled) return;
-      if (slot * LAMPS_PER_CAR + LAMPS_PER_CAR > front.count) return;
+      if (slot < 0 || slot >= capacity) return;
       const nose = length / 2 + theme.cars.headlightForwardOffset;
       const tail = -(length / 2 + theme.cars.taillightBackwardOffset);
       placePair(front, slot, x, y, headingX, headingY, nose, theme.cars.headlightRadius, theme.cars.headlightStretch);
       placePair(rear, slot, x, y, headingX, headingY, tail, theme.cars.taillightRadius, theme.cars.taillightStretch);
     },
-    hideSlot(slot: number): void {
-      if (slot * LAMPS_PER_CAR + LAMPS_PER_CAR > front.count) return;
-      for (let lamp = 0; lamp < LAMPS_PER_CAR; lamp++) {
-        front.setMatrixAt(slot * LAMPS_PER_CAR + lamp, hidden);
-        rear.setMatrixAt(slot * LAMPS_PER_CAR + lamp, hidden);
-      }
-    },
-    commit(): void {
+    commit(liveCarCount: number): void {
+      const lamps = Math.max(0, Math.min(liveCarCount, capacity)) * LAMPS_PER_CAR;
+      front.count = lamps;
+      rear.count = lamps;
       if (!enabled) return;
-      front.instanceMatrix.needsUpdate = true;
-      rear.instanceMatrix.needsUpdate = true;
+      // Upload only the prefix that `place` actually wrote; `needsUpdate`
+      // alone re-sends the whole capacity-sized buffer every frame.
+      for (const mesh of [front, rear]) {
+        mesh.instanceMatrix.clearUpdateRanges();
+        if (lamps > 0) mesh.instanceMatrix.addUpdateRange(0, lamps * mesh.instanceMatrix.itemSize);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     },
     dispose(): void {
       unsubscribe();
