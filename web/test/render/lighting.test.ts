@@ -8,7 +8,7 @@
 import { Color, Fog, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 
-import { applyLighting, createLightingRig, refreshLighting, sunPosition } from '@web/render/lighting.js';
+import { applyLighting, configureShadowCamera, createLightingRig, refreshLighting, shadowFrustum, sunPosition } from '@web/render/lighting.js';
 import { theme } from '@web/render/theme.js';
 
 function snapshot(mode: string): {
@@ -146,5 +146,66 @@ describe('applyLighting', () => {
     } finally {
       theme.lighting.night.ambientIntensity = original;
     }
+  });
+});
+
+describe('shadowFrustum', () => {
+  it('centres on the bounds, not the origin', () => {
+    const f = shadowFrustum({ minX: 1000, maxX: 1400, minY: -200, maxY: 200 }, 0);
+    expect(f.centerX).toBe(1200);
+    expect(f.centerY).toBe(0);
+  });
+
+  it('sizes to the bounds rather than their distance from the origin', () => {
+    // A small map parked far from the origin used to get a frustum big enough
+    // to reach it from (0, 0) -- 1442 m for a 400 m map.
+    const far = shadowFrustum({ minX: 1000, maxX: 1400, minY: 1000, maxY: 1400 }, 0);
+    const near = shadowFrustum({ minX: -200, maxX: 200, minY: -200, maxY: 200 }, 0);
+    expect(far.half).toBeCloseTo(near.half, 9);
+  });
+
+  it('covers the corners: the half-extent is half the diagonal', () => {
+    const f = shadowFrustum({ minX: 0, maxX: 600, minY: 0, maxY: 800 }, 0);
+    expect(f.half).toBeCloseTo(500, 9); // hypot(600, 800) / 2
+  });
+
+  it('adds the padding and never returns a degenerate frustum', () => {
+    expect(shadowFrustum({ minX: 0, maxX: 600, minY: 0, maxY: 800 }, 120).half).toBeCloseTo(620, 9);
+    expect(shadowFrustum({ minX: 5, maxX: 5, minY: 5, maxY: 5 }, 0).half).toBeGreaterThan(0);
+    expect(shadowFrustum({ minX: 0, maxX: 600, minY: 0, maxY: 800 }, -50).half).toBeCloseTo(500, 9);
+  });
+});
+
+describe('configureShadowCamera', () => {
+  const bounds = { minX: 1000, maxX: 1400, minY: 1000, maxY: 1400 };
+
+  it('aims the sun at the bounds centre and keeps it there across a preset change', () => {
+    const scene = new Scene();
+    const rig = createLightingRig(scene);
+    configureShadowCamera(rig, bounds);
+    // toThree maps (x, y, z) -> (x, z, -y), so the target's x/-z are local x/y.
+    expect(rig.sun.target.position.x).toBeCloseTo(1200, 6);
+    expect(-rig.sun.target.position.z).toBeCloseTo(1200, 6);
+
+    applyLighting(scene, rig, 'night');
+    expect(rig.sun.target.position.x).toBeCloseTo(1200, 6);
+    expect(-rig.sun.target.position.z).toBeCloseTo(1200, 6);
+  });
+
+  it('puts the sun the same offset from the target whatever the centre is', () => {
+    const atOrigin = createLightingRig(new Scene());
+    configureShadowCamera(atOrigin, { minX: -200, maxX: 200, minY: -200, maxY: 200 });
+    const offset = atOrigin.sun.position.clone().sub(atOrigin.sun.target.position);
+
+    const faraway = createLightingRig(new Scene());
+    configureShadowCamera(faraway, bounds);
+    const farOffset = faraway.sun.position.clone().sub(faraway.sun.target.position);
+    expect(farOffset.distanceTo(offset)).toBeLessThan(1e-6);
+  });
+
+  it('keeps the sun target in the scene graph so Three actually tracks it', () => {
+    const scene = new Scene();
+    const rig = createLightingRig(scene);
+    expect(scene.children).toContain(rig.sun.target);
   });
 });

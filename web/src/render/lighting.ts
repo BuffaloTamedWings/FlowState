@@ -30,6 +30,36 @@ export interface LightingRig {
   mode: 'morning' | 'afternoon' | 'night';
   /** True when the applied mode wants the fake car headlights on. */
   headlights: boolean;
+  /**
+   * Local-meter point the sun aims at, set by `configureShadowCamera` from
+   * the scenario bounds. Held on the rig because `applyLighting` reruns on
+   * every preset change and would otherwise re-aim the sun at the origin.
+   */
+  shadowCenter: { x: number; y: number };
+}
+
+/**
+ * Where to put the shadow camera and how big to make it, in local meters.
+ *
+ * The old version measured `max(hypot(corner))` -- distance from the *origin*
+ * -- which only sizes correctly for bounds centred on it. Downtown Dallas is
+ * not: it got a 2570 m frustum for a 1442 x 1803 m map, 1.25 m per shadow
+ * texel against the test grid's 0.33, which is why its shadows read as mush.
+ *
+ * Centring on the bounds and sizing to them fixes that. The half-extent is
+ * half the bounds *diagonal* rather than half the larger side, because the
+ * sun comes in at an angle and the frustum is axis-aligned to the light, not
+ * to the map -- anything smaller clips shadows off the corners as the azimuth
+ * changes between times of day.
+ */
+export function shadowFrustum(bounds: Bounds, padding: number): { centerX: number; centerY: number; half: number } {
+  const width = Math.max(0, bounds.maxX - bounds.minX);
+  const height = Math.max(0, bounds.maxY - bounds.minY);
+  return {
+    centerX: (bounds.minX + bounds.maxX) / 2,
+    centerY: (bounds.minY + bounds.maxY) / 2,
+    half: Math.max(1, Math.hypot(width, height) / 2 + Math.max(0, padding)),
+  };
 }
 
 /** Creates the rig and adds both lights to the scene. Apply a mode afterwards. */
@@ -38,8 +68,12 @@ export function createLightingRig(scene: Scene): LightingRig {
   ambient.name = 'ambient';
   const sun = new DirectionalLight(0xffffff, 1);
   sun.name = 'sun';
-  scene.add(ambient, sun);
-  const rig: LightingRig = { sun, ambient, mode: 'morning', headlights: false };
+  // The target has to be in the scene graph: Three reads its `matrixWorld`,
+  // which only gets updated for objects the renderer walks. It was previously
+  // left out and happened to work because the target never moved off the
+  // origin -- it does now.
+  scene.add(ambient, sun, sun.target);
+  const rig: LightingRig = { sun, ambient, mode: 'morning', headlights: false, shadowCenter: { x: 0, y: 0 } };
   applyLighting(scene, rig, 'morning');
   return rig;
 }
@@ -74,9 +108,12 @@ export function applyLighting(scene: Scene, rig: LightingRig, mode: string | nul
 
   rig.sun.color.setHex(settings.sunColor);
   rig.sun.intensity = settings.sunIntensity;
+  // Aimed at the scenario's centre, not the origin, so the shadow frustum can
+  // be sized to the bounds rather than to their distance from (0, 0).
   const pos = sunPosition(settings);
-  rig.sun.position.copy(toThree(pos.x, pos.y, pos.z));
-  rig.sun.target.position.set(0, 0, 0);
+  const c = rig.shadowCenter;
+  rig.sun.position.copy(toThree(c.x + pos.x, c.y + pos.y, pos.z));
+  rig.sun.target.position.copy(toThree(c.x, c.y, 0));
 
   // Shadows: configured here, aimed by `configureShadowCamera` once the
   // scenario's bounds are known. Night casts none -- there is no sun to cast
@@ -121,21 +158,20 @@ export function enableShadows(renderer: WebGLRenderer): void {
 }
 
 /**
- * Sizes the sun's orthographic shadow camera to cover the scenario. The light's
- * target is the local origin, so the camera has to reach the furthest bounds
- * corner from there, plus `theme.shadows.padding` for the buildings' own
- * shadows falling outside the road network.
+ * Aims the sun at the scenario's centre and sizes its orthographic shadow
+ * camera to the bounds (plus `theme.shadows.padding`, for building shadows
+ * falling outside the road network). See `shadowFrustum` for why the centre
+ * and the diagonal, and not the origin and the furthest corner.
  */
 export function configureShadowCamera(rig: LightingRig, bounds: Bounds): void {
-  const corners: Array<[number, number]> = [
-    [bounds.minX, bounds.minY],
-    [bounds.maxX, bounds.minY],
-    [bounds.minX, bounds.maxY],
-    [bounds.maxX, bounds.maxY],
-  ];
-  let reach = 1;
-  for (const [x, y] of corners) reach = Math.max(reach, Math.hypot(x, y));
-  const half = reach + Math.max(0, theme.shadows.padding);
+  const { centerX, centerY, half } = shadowFrustum(bounds, theme.shadows.padding);
+
+  // Re-aim the sun at the new centre before sizing the frustum around it.
+  rig.shadowCenter = { x: centerX, y: centerY };
+  const pos = sunPosition(lightingMode(rig.mode));
+  rig.sun.position.copy(toThree(centerX + pos.x, centerY + pos.y, pos.z));
+  rig.sun.target.position.copy(toThree(centerX, centerY, 0));
+  rig.sun.target.updateMatrixWorld();
 
   const cam = rig.sun.shadow.camera;
   cam.left = -half;

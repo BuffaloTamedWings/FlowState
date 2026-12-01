@@ -184,13 +184,31 @@ Expect draw calls **7,040 -> ~50** and the load stall to roughly vanish.
 
 ## 3. Smaller items, worth doing while in there
 
-- **Shadow map resolution is mostly wasted.** `configureShadowCamera` in
-  `render/lighting.ts` sizes the frustum from `max(hypot(corner))` -- distance
-  from the **origin**, not the extent of the bounds. Downtown gets a 2570 m
-  frustum on a 2048 map = **1.25 m per texel** (test grid: 0.33 m). Centre it on
-  the bounds centre and size it to the extent, or fit it to the camera view.
-  4x sharper for free. Does not help FPS -- the only casters are buildings and
-  cars -- but shadows currently read as mush.
+- **Shadow frustum centred on the bounds** -- **done, and smaller than
+  advertised.** `configureShadowCamera` sized the frustum from
+  `max(hypot(corner))`: distance from the **origin**, not the extent of the
+  bounds. It now centres on the bounds centre and sizes to half the bounds
+  diagonal (the diagonal, not the larger side: the frustum is axis-aligned to
+  the *light*, so a tighter box clips shadows off the corners as the azimuth
+  changes between times of day). The sun's target moves with it, and is now
+  added to the scene graph -- Three only updates `matrixWorld` for objects the
+  renderer walks, which did not matter while the target sat at the origin and
+  does now.
+
+  The "4x sharper" claim above was wrong, because downtown's bounds turn out
+  to be almost exactly origin-centred (-721..721 x -902..902), so the old
+  corner-reach and the new half-diagonal agree to the metre:
+
+  | | before | after |
+  |---|---|---|
+  | downtown half-extent | 1275 m | 1275 m (1.24 m/texel, unchanged) |
+  | test grid half-extent | 636 m | **457 m** (0.62 -> 0.45 m/texel) |
+
+  So this is a correctness fix that pays off on off-centre bounds, not the
+  downtown look fix it was filed as. **Downtown shadows still read as mush**,
+  and the only thing that would really fix them is fitting the frustum to the
+  camera's view instead of the whole map -- the player is looking at a few
+  blocks, not at 1.4 km. That is the real item, and it is still open.
 - **Congestion grid is 40,500 cells** vs the test grid's 3,195, because
   `DEFAULT_CELL_SIZE = 8` is fixed and downtown is 12.7x the area
   (1442 x 1803 m). Scale the cell size with map area, or bound the grid to the
@@ -202,7 +220,8 @@ Expect draw calls **7,040 -> ~50** and the load stall to roughly vanish.
 
 ## Order
 
-1 and 2 are done. **3 is still open** -- the shadow frustum, the congestion
-grid cell size. Neither affects frame rate much; the shadow one is a look fix
-(downtown shadows currently read as mush) and the grid one only costs while
-the heatmap is on.
+1 and 2 are done, and so is the shadow-frustum part of 3 -- though it turned
+out not to be the downtown look fix it was filed as (see above). What remains
+in 3: **fitting the shadow frustum to the camera view**, which is what would
+actually sharpen downtown, and the **congestion grid cell size**. Neither
+affects frame rate much, and the grid one only costs while the heatmap is on.
