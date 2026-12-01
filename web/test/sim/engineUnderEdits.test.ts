@@ -31,7 +31,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These run the real sim in a worker/engine; under the parallel full suite 5 s is too tight.
+vi.setConfig({ testTimeout: 30_000 });
 
 import { loadNetwork } from '@engine/network.js';
 import { STATS_STRIDE } from '@shared/messages.js';
@@ -332,15 +335,16 @@ describe('skip and reset after an edit', () => {
     });
 
     await client.load(networkB, morning(), SEED);
-    client.run();
+    client.run(); // queued behind the warm-up skip
     transport.advance(10_000);
 
-    // `skip` steps synchronously and does NOT start the run loop (see
-    // engine/src/host.ts EngineHost.skip) -- it posts tick/stats/metrics
-    // immediately, with no need to advance the fake clock afterwards.
+    // `skip` runs in slices on the host's timer and does not start the run
+    // loop (see engine/src/host.ts EngineHost.skip); it posts tick/stats/metrics
+    // when it finishes, so the fake clock has to advance a little.
     client.pause();
     ticks.length = 0;
     client.skip(120);
+    transport.advance(200);
     expect(ticks.length).toBeGreaterThan(0);
     const afterSkip = client.latestTick();
     expect(afterSkip).not.toBeNull();
@@ -351,7 +355,8 @@ describe('skip and reset after an edit', () => {
 
     client.reset();
     // reset re-`load`s synchronously (post -> EngineHost.handle -> load ->
-    // 'ready' -> warm-up skip), all within this call.
+    // 'ready' -> warm-up skip), which then finishes in slices.
+    transport.advance(200);
     expect(errors, `engine errors: ${errors.join('; ')}`).toEqual([]);
     const afterReset = client.latestTick();
     expect(afterReset).not.toBeNull();

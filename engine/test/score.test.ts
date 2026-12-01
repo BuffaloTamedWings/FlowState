@@ -12,6 +12,7 @@ vi.setConfig({ testTimeout: 120_000 });
 import type { EngineToUI, MetricsMessage, RunSummary } from '@shared/messages.js';
 import type { Scenario } from '@shared/scenario.js';
 import { compileScenario } from '@web/compile/index.js';
+import { drainIO } from './drainIO.js';
 import { EngineHost } from '../src/host.js';
 import { levelOfService } from '../src/metrics.js';
 import { loadNetwork, type Network } from '../src/network.js';
@@ -81,42 +82,46 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
     e.selected = e.options.find((o) => o.kind === kind)!.id;
     return loadNetwork(compileScenario(s));
   };
-  const scores = (net: Network, seed: number) => {
-    const a = new Sim(net, morning, seed);
-    const b = new Sim(baseNet, morning, seed);
-    for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
-    return scoreRuns(summarize(a), summarize(b));
+  // One (edited, baseline) pair per (layout, seed), stepped in lockstep once and shared by the
+  // overall-score tests and the per-junction tests (runs are deterministic, so sharing is exact).
+  const pairCache = new Map<string, { overall: ReturnType<typeof scoreRuns>; nodes: ReturnType<typeof scoreNodes> }>();
+  const pair = (key: string, net: Network, seed: number) => {
+    const k = `${key}/${seed}`;
+    let r = pairCache.get(k);
+    if (!r) {
+      const a = new Sim(net, morning, seed);
+      const b = new Sim(baseNet, morning, seed);
+      for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
+      r = { overall: scoreRuns(summarize(a), summarize(b)), nodes: scoreNodes(a, b) };
+      pairCache.set(k, r);
+    }
+    return r;
   };
+  const scores = (key: string, net: Network, seed: number) => pair(key, net, seed).overall;
+  const nodeScores = (key: string, net: Network, seed: number) => pair(key, net, seed).nodes;
 
   it('the unedited layout scores exactly 50', () => {
-    const s = scores(loadNetwork(compileScenario(scenario)), 1);
+    const s = scores('same', loadNetwork(compileScenario(scenario)), 1);
     expect([s.efficiency, s.happiness, s.overall]).toEqual([50, 50, 50]);
   });
 
   it('the added-lane trap (protected left at n02) scores below 45 in every seed', () => {
     const net = withNode('n02', 'signalProtectedLeft');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).overall, `seed ${seed}`).toBeLessThan(45);
+    for (const seed of [1, 2, 3]) expect(scores('n02-protectedLeft', net, seed).overall, `seed ${seed}`).toBeLessThan(45);
   });
 
   it('a left-turn lane on 1st Ave (e1b) scores above 55 in every seed', () => {
     const net = withEdge('e1b', 'leftTurnLane');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(55);
+    for (const seed of [1, 2, 3]) expect(scores('e1b-leftTurnLane', net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(55);
   });
 
   it('a roundabout at n01 scores above 60 in every seed', () => {
     const net = withNode('n01', 'roundabout');
-    for (const seed of [1, 2, 3]) expect(scores(net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(60);
+    for (const seed of [1, 2, 3]) expect(scores('n01-roundabout', net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(60);
   });
 
-  const nodeScores = (net: Network, seed: number) => {
-    const a = new Sim(net, morning, seed);
-    const b = new Sim(baseNet, morning, seed);
-    for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
-    return scoreNodes(a, b);
-  };
-
   it('per junction: the same layout scores 50 at every node, and uncontrolled nodes are left out', () => {
-    const ns = nodeScores(loadNetwork(compileScenario(scenario)), 1);
+    const ns = nodeScores('same', loadNetwork(compileScenario(scenario)), 1);
     expect(Object.keys(ns).length).toBeGreaterThan(0);
     for (const n of Object.values(ns)) expect(n.score).toBe(50);
     for (const [id] of Object.entries(ns)) expect(baseNet.nodes.get(id)!.control).not.toBe('none');
@@ -125,7 +130,7 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
 
   it('per junction: the roundabout at n01 scores well above 50 at n01, graded on the stop-sign table', () => {
     for (const seed of [1, 2, 3]) {
-      const n = nodeScores(withNode('n01', 'roundabout'), seed)['n01']!;
+      const n = nodeScores('n01-roundabout', withNode('n01', 'roundabout'), seed)['n01']!;
       expect(n.ready, `seed ${seed}`).toBe(true);
       expect(n.score, `seed ${seed}`).toBeGreaterThan(55);
       expect(n.edited.los).toBe(levelOfService(n.edited.avgControlDelaySec, 'roundabout'));
@@ -134,13 +139,13 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
   });
 
   it('per junction: the protected-left trap scores below 50 at n02', () => {
-    for (const seed of [1, 2, 3]) expect(nodeScores(withNode('n02', 'signalProtectedLeft'), seed)['n02']!.score, `seed ${seed}`).toBeLessThan(50);
+    for (const seed of [1, 2, 3]) expect(nodeScores('n02-protectedLeft', withNode('n02', 'signalProtectedLeft'), seed)['n02']!.score, `seed ${seed}`).toBeLessThan(50);
   });
 });
 
 describe('the host runs the baseline and sends scores', () => {
   const posts: EngineToUI[] = [];
-  const io = { post: (m: EngineToUI) => { posts.push(m); }, now: () => 0, schedule: () => 0, cancel: () => {} };
+  const { io, drain } = drainIO((m) => { posts.push(m); });
   const metricsOf = () => posts.filter((m): m is MetricsMessage => m.type === 'metrics');
 
   it('with a baseline: steps both runs together and scores against it', () => {
@@ -148,6 +153,7 @@ describe('the host runs the baseline and sends scores', () => {
     const host = new EngineHost(io);
     host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1, baseline: readGridRaw() });
     host.handle({ type: 'skip', simSeconds: 600 });
+    drain();
     expect(host.baselineSim!.steps).toBe(host.current!.steps);
     const s = metricsOf().at(-1)!.metrics.scores!;
     expect(s.baseline).not.toBeNull();
@@ -163,6 +169,7 @@ describe('the host runs the baseline and sends scores', () => {
     const host = new EngineHost(io);
     host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1 });
     host.handle({ type: 'skip', simSeconds: 60 });
+    drain();
     expect(host.baselineSim).toBeNull();
     const s = metricsOf().at(-1)!.metrics.scores!;
     expect(s.baseline).toBeNull();
@@ -185,6 +192,7 @@ describe('the host runs the baseline and sends scores', () => {
       const host = new EngineHost(io);
       host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 3, baseline: readGridRaw() });
       host.handle({ type: 'skip', simSeconds: 300 });
+    drain();
       return JSON.stringify(metricsOf().at(-1)!.metrics.scores);
     };
     expect(run()).toBe(run());

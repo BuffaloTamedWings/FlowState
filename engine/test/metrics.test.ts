@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 });
 import type { MetricsMessage, UIToEngine } from '@shared/messages.js';
 import { EngineHost } from '../src/host.js';
+import { drainIO } from './drainIO.js';
 import { levelOfService } from '../src/metrics.js';
 import { Sim } from '../src/sim.js';
 import { computeStats } from '../src/stats.js';
@@ -116,10 +117,12 @@ describe('max queue per path', () => {
 describe('metrics message', () => {
   it('reports every compiled node and every path, with running totals that never go backwards', () => {
     const posts: MetricsMessage[] = [];
-    const host = new EngineHost({ post: (m) => { if (m.type === 'metrics') posts.push(m); }, now: () => 0, schedule: () => 0, cancel: () => {} });
+    const { io, drain } = drainIO((m) => { if (m.type === 'metrics') posts.push(m); });
+    const host = new EngineHost(io);
     const send = (m: UIToEngine) => host.handle(m);
     send({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1 });
     for (let k = 0; k < 12; k++) send({ type: 'skip', simSeconds: 30 });
+    drain();
     expect(posts).toHaveLength(12);
     const last = posts.at(-1)!.metrics;
     expect(Object.keys(last.nodes).sort()).toEqual([...grid().nodes.keys()].sort());
@@ -137,11 +140,14 @@ describe('metrics message', () => {
 
   it('starts from zero again after reset', () => {
     const posts: MetricsMessage[] = [];
-    const host = new EngineHost({ post: (m) => { if (m.type === 'metrics') posts.push(m); }, now: () => 0, schedule: () => 0, cancel: () => {} });
+    const { io, drain } = drainIO((m) => { if (m.type === 'metrics') posts.push(m); });
+    const host = new EngineHost(io);
     host.handle({ type: 'load', network: readGridRaw(), preset: readPreset('morning'), seed: 1 });
     host.handle({ type: 'skip', simSeconds: 300 });
+    drain();
     host.handle({ type: 'reset' });
     host.handle({ type: 'skip', simSeconds: 0.1 });
+    drain();
     expect(Object.values(posts.at(-1)!.metrics.nodes).every((m) => m.carsServed === 0)).toBe(true);
   });
 });

@@ -64,30 +64,56 @@ function stage(label: string, control: string | null, withBaseline: boolean): vo
   const baseline = withBaseline && layout.isEdited() ? compileScenario(layout.baselineScenario()) : undefined;
   const compileMs = performance.now() - t;
 
-  const host = new EngineHost({ post: () => {}, now: () => 0, schedule: () => 1, cancel: () => {} });
+  // A tiny event loop: `skip` runs in slices on `schedule`d callbacks, so pump them
+  // here and time each one -- the longest is how long the worker is ever unresponsive.
+  let queue: { fn: () => void; id: number }[] = [];
+  let nextId = 1;
+  const pump = (): { totalMs: number; longestMs: number; callbacks: number } => {
+    let longest = 0;
+    let callbacks = 0;
+    const start = performance.now();
+    while (queue.length > 0) {
+      const job = queue.shift()!;
+      const t0 = performance.now();
+      job.fn();
+      longest = Math.max(longest, performance.now() - t0);
+      callbacks++;
+    }
+    return { totalMs: performance.now() - start, longestMs: longest, callbacks };
+  };
+  const host = new EngineHost({
+    post: () => {},
+    now: () => performance.now(),
+    schedule: (fn) => { const id = nextId++; queue.push({ fn, id }); return id; },
+    cancel: (h) => { queue = queue.filter((j) => j.id !== h); },
+  });
   host.handle(
     baseline
       ? { type: 'load', network, preset, seed: preset.seed, baseline }
       : { type: 'load', network, preset, seed: preset.seed },
   );
 
-  // `skip` is a synchronous loop in the host: nothing is posted and no timer
-  // fires until it returns, so its wall time is exactly how long the worker is
-  // frozen with no ticks reaching the renderer.
-  t = performance.now();
-  host.handle({ type: 'skip', simSeconds: warmSec });
-  const freezeMs = performance.now() - t;
-
-  t = performance.now();
-  host.handle({ type: 'skip', simSeconds: 60 });
-  const run60Ms = performance.now() - t;
+  // The `handle` call itself counts as a block too (an old, synchronous skip does all its work there).
+  const timedSkip = (sec: number) => {
+    const t0 = performance.now();
+    host.handle({ type: 'skip', simSeconds: sec });
+    const inHandle = performance.now() - t0;
+    const p = pump();
+    return { totalMs: inHandle + p.totalMs, longestMs: Math.max(inHandle, p.longestMs), callbacks: p.callbacks };
+  };
+  const warm = timedSkip(warmSec);
+  const freezeMs = warm.longestMs;
+  const run60Ms = timedSkip(60).totalMs;
 
   const cars = host.current?.cars.length ?? 0;
   const baseCars = host.baselineSim?.cars.length ?? 0;
   console.log(`${label}`);
   console.log(`   edits ${edits}   cars ${cars}${baseCars ? ` (+${baseCars} in the baseline run)` : ''}`);
   console.log(`   compile on Run     ${compileMs.toFixed(0)} ms (main thread, ${baseline ? 'two networks' : 'one network'})`);
-  console.log(`   warm-up skip       ${(freezeMs / 1000).toFixed(1)} s frozen — worker posts nothing for this long`);
+  console.log(
+    `   warm-up skip       ${(warm.totalMs / 1000).toFixed(1)} s wall total in ${warm.callbacks} callback(s);` +
+      ` longest uninterrupted block ${freezeMs < 1000 ? `${freezeMs.toFixed(0)} ms` : `${(freezeMs / 1000).toFixed(1)} s`}`,
+  );
   console.log(
     `   60 s of sim        ${(run60Ms / 1000).toFixed(2)} s` +
       `  =>  ${((run60Ms / 60 / 1000) * 100).toFixed(1)}% of one core at 1x,` +

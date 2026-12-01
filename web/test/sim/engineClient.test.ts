@@ -6,7 +6,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These run the real sim in a worker/engine; under the parallel full suite 5 s is too tight.
+vi.setConfig({ testTimeout: 30_000 });
 
 import type { Metrics } from '@shared/messages.js';
 import type { CompiledNetwork } from '@shared/network.js';
@@ -39,10 +42,16 @@ function setup(options: { warmupMode?: 'skip' | 'playback'; onError?: (m: string
   return { transport, client, ticks, errors };
 }
 
+/** Fake ms enough for the host to finish a morning warm-up (9000 steps in 300-step slices, 1 ms apart). */
+const WARMUP_MS = 200;
+
 describe('load', () => {
   it('resolves when ready arrives, and warms up via skip by default', async () => {
     const { transport, client, ticks } = setup();
     await client.load(grid(), morning(), 20261201);
+    expect(client.warmingUp).toBe(true); // skip runs in slices now
+    transport.advance(WARMUP_MS);
+    expect(client.warmingUp).toBe(false);
     // The warm-up skips to the busiest point of morning.json's spawn curve
     // (t=900s), not to `realSeconds * playbackSpeed` -- see `warmupTargetSec`.
     const latest = client.latestTick();
@@ -57,6 +66,7 @@ describe('running', () => {
   it('run produces ticks and cars appear after warm-up', async () => {
     const { transport, client } = setup();
     await client.load(grid(), morning(), 20261201);
+    transport.advance(WARMUP_MS);
     expect(client.carCount).toBeGreaterThan(0); // warm-up already put cars on the map
     client.run();
     expect(client.running).toBe(true);
@@ -94,16 +104,22 @@ describe('running', () => {
 
 describe('skip and reset', () => {
   it('skip advances simTime', async () => {
-    const { client } = setup();
+    const { transport, client } = setup();
     await client.load(grid(), morning(), 20261201);
+    transport.advance(WARMUP_MS);
     const before = client.simTime;
     client.skip(300);
+    expect(client.skipping).toBe(true);
+    expect(client.warmingUp).toBe(false); // the player's skip is not the warm-up
+    transport.advance(WARMUP_MS);
+    expect(client.skipping).toBe(false);
     expect(client.simTime).toBeCloseTo(before + 300, 3);
   });
 
   it('reset empties the map (state is cleared on ready, before warm-up refills it)', async () => {
     const { transport, client } = setup({ warmupMode: 'skip' });
     await client.load(grid(), morning(), 20261201);
+    transport.advance(WARMUP_MS);
     client.run();
     transport.advance(5000);
     expect(client.carCount).toBeGreaterThan(0);
@@ -112,7 +128,13 @@ describe('skip and reset', () => {
     // like a fresh `load` with the same seed -- so the post-reset state
     // should match the post-load state, not stay empty.
     client.reset();
-    expect(client.simTime).toBeCloseTo(warmupTargetSec(morning()), 6); // warm-up skip landed again
+    expect(client.warmingUp).toBe(true);
+    expect(client.simTime).toBe(0); // cleared on ready; the warm-up refills it in slices
+    transport.advance(WARMUP_MS);
+    // Adapted: the run resumed after reset, so playback ticks on past the warm-up target
+    // once the (sliced) skip finishes, rather than the clock sitting exactly on it.
+    expect(client.simTime).toBeGreaterThanOrEqual(warmupTargetSec(morning()) - 1e-6);
+    expect(client.simTime).toBeLessThan(warmupTargetSec(morning()) + 1);
     expect(client.carCount).toBeGreaterThan(0);
   });
 });
