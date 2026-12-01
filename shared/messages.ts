@@ -133,6 +133,61 @@ export interface Metrics {
   /** Keyed by path ID. */
   paths: Record<string, PathMetrics>;
   counts: MetricsCounts;
+  /**
+   * How the player's layout compares with the real one (PRD §9.2), computed by
+   * the engine. Optional so a sender without scoring (the stub) stays valid.
+   */
+  scores?: Scores;
+}
+
+/** Raw totals for one run since load: what the scores are built from. */
+export interface RunSummary {
+  /** Total vehicle delay, including vehicles still on the map or waiting to enter. */
+  totalDelayVehHours: number;
+  tripsFinished: number;
+  /** Mean Travel Time Index (trip time ÷ free-flow time) of finished trips; 1 = no delay. */
+  meanTti: number;
+  meanStoppedSecPerTrip: number;
+  /** Share (0-1) of busy intersections (≥ 20 vehicles served) at LOS D or better. */
+  losShareDOrBetter: number;
+  /** Worst LOS letter among busy intersections, or null if none is busy yet. */
+  worstLos: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | null;
+  gridlockRemovals: number;
+  parkingFailed: number;
+  carsWaitingToEnter: number;
+}
+
+/** Each part is 0-100, where 50 = the same as the real ("Current") layout. */
+export interface ScoreParts {
+  /** Efficiency: total vehicle delay. */
+  delay: number;
+  /** Efficiency: trips finished. */
+  throughput: number;
+  /** Efficiency: share of busy intersections at LOS D or better. */
+  los: number;
+  /** Happiness: mean Travel Time Index. */
+  travelTime: number;
+  /** Happiness: stopped time per trip. */
+  stopped: number;
+  /** Happiness: gridlock removals, parking failures, vehicles stuck waiting to enter. */
+  penalties: number;
+}
+
+/**
+ * Scores (0-100, 50 = same as Current). Each part compares this run with a
+ * baseline run of the unedited layout (same preset and seed) at the same sim
+ * time: half as bad scores 100, twice as bad scores 0. Without a baseline
+ * (`LoadMessage.baseline` absent) every part is 50 and `baseline` is null.
+ */
+export interface Scores {
+  efficiency: number;
+  happiness: number;
+  overall: number;
+  parts: ScoreParts;
+  edited: RunSummary;
+  baseline: RunSummary | null;
+  /** False until both runs have finished enough trips for the scores to mean much. */
+  ready: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +203,13 @@ export interface LoadMessage {
   network: CompiledNetwork;
   preset: Preset;
   seed: number;
+  /**
+   * The same scenario with every element on "Current" (the real layout),
+   * compiled. When present the engine also runs it, in lockstep with the same
+   * preset and seed, and scores `network` against it. Omit it when the layout
+   * is unedited: there's nothing to compare.
+   */
+  baseline?: CompiledNetwork;
 }
 
 /** Start or resume stepping. */

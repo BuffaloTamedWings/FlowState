@@ -136,8 +136,8 @@ describe('signal offsets', () => {
   });
 });
 
-describe('the added-lane trap (demo, test grid, tuned morning)', () => {
-  // Found with `npx tsx engine/test/trap.ts` (6 seeds). Uses the front end's own compile step.
+describe('A/B edits on the test grid (demo, tuned morning)', () => {
+  // Found with `npx tsx engine/test/trap.ts --seeds 1,2,3,4,5,6`. Uses the front end's own compile step.
   const scenario = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../data/scenarios/test-grid.scenario.json'), 'utf8')) as Scenario;
   const morning = readPreset('morning');
   const delay = (s: Scenario, seed: number) => {
@@ -145,17 +145,27 @@ describe('the added-lane trap (demo, test grid, tuned morning)', () => {
     sim.run(1800);
     return sim.totalDelaySec();
   };
-  const withEdit = (edge: string, option: string) => {
+  const withEdge = (edge: string, option: string) => {
     const s = structuredClone(scenario);
     s.edges.find((e) => e.id === edge)!.selected = option;
     return s;
   };
+  const withNode = (node: string, control: string) => {
+    const s = structuredClone(scenario);
+    const n = s.nodes.find((x) => x.id === node)!;
+    n.selected = n.options.find((o) => o.control === control)!.id;
+    return s;
+  };
 
-  it('a left-turn lane on Frontage Rd (eF3) makes total delay worse in every seed', () => {
-    for (const seed of [1, 2, 3]) expect(delay(withEdit('eF3', 'leftTurnLane'), seed), `seed ${seed}`).toBeGreaterThan(delay(scenario, seed) * 1.01);
+  it('the added-lane trap: a protected-left signal at 1st Ave & A St (n02) makes total delay worse in every seed', () => {
+    for (const seed of [1, 2, 3]) expect(delay(withNode('n02', 'signalProtectedLeft'), seed), `seed ${seed}`).toBeGreaterThan(delay(scenario, seed) * 1.05);
   });
 
-  it('the same edit on 1st Ave (e1b) makes it better in every seed', () => {
-    for (const seed of [1, 2, 3]) expect(delay(withEdit('e1b', 'leftTurnLane'), seed), `seed ${seed}`).toBeLessThan(delay(scenario, seed) * 0.95);
+  it('a left-turn lane on 1st Ave (e1b) makes it better in every seed', () => {
+    for (const seed of [1, 2, 3]) expect(delay(withEdge('e1b', 'leftTurnLane'), seed), `seed ${seed}`).toBeLessThan(delay(scenario, seed) * 0.95);
+  });
+
+  it('a roundabout at 1st Ave & B St (n01) is the biggest single improvement, in every seed', () => {
+    for (const seed of [1, 2, 3]) expect(delay(withNode('n01', 'roundabout'), seed), `seed ${seed}`).toBeLessThan(delay(scenario, seed) * 0.8);
   });
 });

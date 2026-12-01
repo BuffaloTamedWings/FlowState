@@ -158,12 +158,15 @@ export function lookAhead(
       // Connector → connector (a roundabout ring section): another connector may
       // feed the same section, e.g. an entry joining the ring. Whoever is closer
       // to the join goes first (ties by ID); the other follows it in.
-      // And at a split on the ring, a vehicle that just took the other branch may
-      // still have its tail back across the split point.
       const from = car.route[leg - 1]!;
       if (net.isLane[next] === 0 && net.isLane[from] === 0) {
         const merging = mergingLeader(car, net, occ, next, from, dist);
         if (merging && (!leader || merging.gap < leader.gap)) leader = merging;
+      }
+      // At any split (a lane end fanning into turns, or an exit off the ring), a
+      // vehicle that just took another branch may still have its tail back
+      // across the split point: a semi turning off, say.
+      if (net.next[from]!.length > 1) {
         const tail = divergingTail(net, occ, from, next, dist);
         if (tail && (!leader || tail.gap < leader.gap)) leader = tail;
       }
@@ -194,21 +197,35 @@ function mergingLeader(car: Car, net: Network, occ: Occupancy, join: number, own
   return best;
 }
 
+/** Longest vehicle body (m) a tail can reach back by; covers a semi. */
+const MAX_BODY_M = 25;
+
 /**
- * The rearmost vehicle on a sibling branch of connector `from` (anything else in
- * `from`'s `next` but `own`) whose tail still reaches back onto `from`.
+ * The nearest vehicle that took a sibling branch of path `from` (anything
+ * else in `from`'s `next` but `own`) and whose tail still reaches back onto
+ * `from`. The branch can be shorter than the vehicle (a short exit with a semi's
+ * front already on the departure lane), so follow it a few paths down.
  */
 function divergingTail(net: Network, occ: Occupancy, from: number, own: number, dist: number): Leader | null {
   let best: Leader | null = null;
   for (const q of net.next[from]!) {
     if (q === own) continue;
-    const there = occ.on(q);
-    const rear = there[there.length - 1];
-    if (!rear) continue;
-    const tail = rear.s - lengthOf(rear);
-    if (tail >= 0) continue;
-    const gap = dist + tail;
-    if (!best || gap < best.gap) best = { gap, speed: rear.v };
+    let path = q;
+    let offset = 0; // distance from the split to the start of `path`
+    for (let hop = 0; hop < 4 && offset < MAX_BODY_M; hop++) {
+      for (const c of occ.on(path)) {
+        const tail = offset + c.s - lengthOf(c);
+        if (tail >= 0) continue;
+        // Only vehicles whose body actually runs back through this branch.
+        if (path !== q && !c.route.subarray(0, c.leg).includes(q)) continue;
+        const gap = dist + tail;
+        if (!best || gap < best.gap) best = { gap, speed: c.v };
+      }
+      const after = net.next[path]!;
+      if (after.length !== 1) break;
+      offset += net.length[path]!;
+      path = after[0]!;
+    }
   }
   return best;
 }

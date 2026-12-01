@@ -30,6 +30,7 @@ coordinate — the front end owns all geometry.
 - `src/host.ts` — S7: `EngineHost`, the runtime protocol (PRD §7.6) and real-time loop; testable without a worker.
 - `src/worker.ts` — S7: Web Worker entry. Front end: `new Worker(new URL('../../../engine/src/worker.ts', import.meta.url), { type: 'module' })`.
 - `src/sim.ts` — `Sim(network, preset, seed)`: entry queues with safe insertion (lane starts and mid-lane garages), despawn, parking, trip records, gridlock removal, re-routing. The S7 worker will wrap this.
+- `src/score.ts` — scores (efficiency / happiness / overall, 50 = same as the real layout) from the edited run vs a shadow baseline run.
 - `test/fixtures.ts` — tiny hand-built networks and presets for tests (incl. a 4-way roundabout in the rule 10 ring format).
 - `test/*.test.ts` — Vitest suites (run by the root `npm test`).
 - `test/wave.ts` — headless space-time diagram of the ring road.
