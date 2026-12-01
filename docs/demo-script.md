@@ -107,6 +107,32 @@ On **Ross Avenue** the same edit cuts total delay **7.9%** (efficiency 53.4),
 because its junction spacing and turn volumes differ. The trap is a trap on
 Main, Elm and Commerce, not a law.
 
+### Dry run
+
+`npx tsx tools/demo-dryrun.ts` walks all three stages through the real
+`EngineHost` — the same `LayoutState`, `compileScenario` and `EngineClient`
+the browser uses, minus the DOM. Run it before presenting; it answers "will
+the score block have anything to show, and will it say this" in about a
+minute.
+
+What it reports today:
+
+| preset | trap | fix | swing |
+|---|---|---|---|
+| morning | 45.4 | 51.0 | 5.6 |
+| night | 45.9 | 51.3 | 5.4 |
+| afternoon | 45.0 | 50.7 | 5.7 |
+
+**All three times of day work**, so switching is safe if the room asks.
+
+Two things it confirms that matter on stage:
+
+- **The score block is populated the instant Run starts.** Warm-up skips to
+  t=900 s, which is already ~350 finished trips in both runs, far past the 20
+  `scores.ready` needs. There is no blank-panel wait.
+- **Compiling both networks takes ~95 ms**, against ~54 ms for one. Run stays
+  responsive after an edit.
+
 ## What not to demo, and why
 
 **Citywide roundabouts (all 50 offered).** Total delay falls **22.8%** — by far

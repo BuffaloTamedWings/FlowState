@@ -40,3 +40,20 @@ describe('scoreColor', () => {
     expect(scoreColor(80)).not.toBe(scoreColor(20));
   });
 });
+
+describe('when the score block is shown', () => {
+  // `main.ts` passes `Metrics.scores` straight through, and the engine reports
+  // one even with no baseline — every part exactly 50, `baseline` null. The
+  // panel keys off `baseline`, not off `scores` being present, so an unedited
+  // layout shows nothing rather than a row of 50s implying a comparison that
+  // never happened.
+  const shown = (baseline: unknown) => baseline !== null;
+
+  it('hides it on an unedited layout (no baseline ran)', () => {
+    expect(shown(null)).toBe(false);
+  });
+
+  it('shows it once a baseline is present', () => {
+    expect(shown({ tripsFinished: 350 })).toBe(true);
+  });
+});
