@@ -142,6 +142,20 @@ CONSOLIDATE_M = 10.0
 # of an ordinary short block.
 CROSSING_MAX_M = 25.0
 
+# PRD section 11 step 4, signalled-pair rule. A narrower sibling of the
+# shared-crossing rule above, for boxes the crossing rule can't see because
+# one end's cross street is literally "Unnamed Street" -- a driveway or
+# alley stub with no name, so the two ends' cross-street name sets can never
+# intersect no matter how real the crossing is. The safety condition that
+# does the work here instead is "both ends are signalled": two traffic
+# signals sitting this close together are never two real intersections, they
+# are one junction OSM split into a box. 22 m covers the measured
+# signalled-pair stubs downtown (North Ervay 4.0 m, South Lamar 11.2 m,
+# South Houston 21.7 m) without reaching the I-30 diamond interchange, whose
+# two signals sit on opposite sides of the freeway, far beyond this
+# threshold -- that pair is safe by construction, not by a special case.
+SIGNAL_PAIR_MAX_M = 22.0
+
 # The frontage rule and its calibration are documented at length in
 # `inspect_osm.py`; the short version is that the measured distribution of
 # parallel one-way sections has an empty 40-60 m band, and 80 m is the first
@@ -451,10 +465,16 @@ def _cross_street_names(w: Work, nid, exclude_sid: str, own_name: str) -> set:
     }
 
 
-def consolidate(w: Work) -> tuple:
+# Consolidation runs to a fixed point (see `consolidate`'s docstring); this
+# is a hard cap against oscillation, not an expected iteration count.
+CONSOLIDATE_MAX_ITER = 5
+
+
+def _consolidate_pass(w: Work) -> tuple:
     """
-    Fuses nodes under two rules, **never fusing two signalled nodes except
-    where the shared-crossing rule below says a box must come apart anyway**.
+    One application of all three fusing rules against the graph's current
+    state. Returns `(fused_distance, fused_crossing, fused_signal_pair)` for
+    this pass only; see `consolidate` for why this runs in a loop.
 
     Rule 1 (distance): nodes within CONSOLIDATE_M of each other.
 
@@ -487,6 +507,24 @@ def consolidate(w: Work) -> tuple:
     allowed to bypass the >=2-signal rejection, since fusing the box is
     exactly what resolves the duplicate signals into one real intersection.
     Clusters formed solely by the distance rule keep the rejection unchanged.
+
+    Rule 3 (signalled pair): a narrower sibling of rule 2 for boxes it can't
+    see because one end's cross street is literally "Unnamed Street" -- the
+    two ends' cross-street name sets can then never intersect no matter how
+    real the crossing is, so rule 2's name-match condition can't apply here.
+    A section `s` between `a` and `b` qualifies when: its polyline length is
+    <= SIGNAL_PAIR_MAX_M; it has a real name; both `a` and `b` have degree
+    >= 3; at both `a` and `b` there is some *other* section with that same
+    street name (the stub's own street continuing past both ends); and --
+    doing the job rule 2's cross-name check did -- both `a` and `b` are
+    signalled. Two traffic signals this close together are never two real
+    intersections, so being signalled at both ends is itself the proof that
+    this is one junction split into a box, not a genuine short block. The
+    I-30 diamond interchange's two signals sit on opposite sides of the
+    freeway, far beyond SIGNAL_PAIR_MAX_M, so it is safe by construction, not
+    by a special case. As with rule 2, clusters that contain a qualifying
+    pair-stub wholly inside them bypass the >=2-signal rejection -- bypassing
+    it is exactly what this rule is for.
     """
     ids = sorted(w.nodes)
     parent = {n: n for n in ids}
@@ -534,12 +572,38 @@ def consolidate(w: Work) -> tuple:
         crossing_sids.append(sid)
         union(a, b)
 
+    # Rule 3: signalled-pair stubs. Same shape as rule 2 but for the cases
+    # rule 2's cross-name check can't reach (one end's cross street is
+    # "Unnamed Street"); see the docstring above for why "both ends
+    # signalled" is the substitute safety condition.
+    signal_pair_sids = []
+    for sid in sorted(w.sections):
+        sec = w.sections[sid]
+        a, b = sec["a"], sec["b"]
+        if a == b:
+            continue
+        if polyline_length(sec["coords"]) > SIGNAL_PAIR_MAX_M:
+            continue
+        name = street_name(sec)
+        if name == "Unnamed Street":
+            continue
+        if w.degree(a) < 3 or w.degree(b) < 3:
+            continue
+        if not _other_section_same_name(w, a, sid, name):
+            continue
+        if not _other_section_same_name(w, b, sid, name):
+            continue
+        if not (w.nodes[a]["signal"] and w.nodes[b]["signal"]):
+            continue
+        signal_pair_sids.append(sid)
+        union(a, b)
+
     clusters = defaultdict(list)
     for n in ids:
         clusters[find(n)].append(n)
 
-    # A cluster bypasses the >=2-signal rejection iff some shared-crossing
-    # stub's two endpoints both landed in it.
+    # A cluster bypasses the >=2-signal rejection iff some shared-crossing or
+    # signalled-pair stub's two endpoints both landed in it.
     crossing_clusters = set()
     for sid in crossing_sids:
         sec = w.sections[sid]
@@ -547,13 +611,23 @@ def consolidate(w: Work) -> tuple:
         if ra == rb:
             crossing_clusters.add(ra)
 
+    signal_pair_clusters = set()
+    for sid in signal_pair_sids:
+        sec = w.sections[sid]
+        ra, rb = find(sec["a"]), find(sec["b"])
+        if ra == rb:
+            signal_pair_clusters.add(ra)
+
+    bypass_clusters = crossing_clusters | signal_pair_clusters
+
     fused_distance = 0
     fused_crossing = 0
+    fused_signal_pair = 0
     remap = {}
     for root, members in sorted(clusters.items()):
         if len(members) < 2:
             continue
-        bypass = root in crossing_clusters
+        bypass = root in bypass_clusters
         if sum(1 for m in members if w.nodes[m]["signal"]) >= 2 and not bypass:
             continue  # diamond interchange: leave it alone
         members = sorted(members)
@@ -571,8 +645,14 @@ def consolidate(w: Work) -> tuple:
         for m in members[1:]:
             remap[m] = keep
             del w.nodes[m]
-        if bypass:
+        if root in crossing_clusters:
+            # Rule 2 takes priority in the tally over rule 3 when a cluster
+            # qualifies for both -- rule 2's extra cross-name-match
+            # condition makes it the more specific (and so more
+            # informative) reason this cluster was fused.
             fused_crossing += len(members) - 1
+        elif root in signal_pair_clusters:
+            fused_signal_pair += len(members) - 1
         else:
             fused_distance += len(members) - 1
 
@@ -585,7 +665,46 @@ def consolidate(w: Work) -> tuple:
                 w.drop_section(sid)  # collapsed to nothing
                 continue
             snap_ends(w, sec)
-    return fused_distance, fused_crossing
+    return fused_distance, fused_crossing, fused_signal_pair
+
+
+def consolidate(w: Work) -> tuple:
+    """
+    Repeatedly applies `_consolidate_pass` until a pass fuses nothing, up to
+    CONSOLIDATE_MAX_ITER times (a guard against oscillation; none of the
+    three rules is expected to oscillate, but the cap is cheap insurance).
+
+    A single pass is not always enough: re-applying the unchanged
+    shared-crossing rule to its own output can still match a pair of nodes
+    that only became fusable because an earlier fuse moved them (e.g.
+    Memorial Drive's `e0087`/`e0089`, a 20 m stub between two nodes both
+    named "Memorial Drive at South Griffin Street" that only satisfies the
+    rule's degree/name conditions after the first pass's fusing). The
+    distance rule (rule 1) does not actually need iterating -- its unions are
+    transitive via union-find within one pass -- but it is simplest and
+    harmless to re-run it alongside the other two inside the loop rather than
+    special-case it out.
+
+    Returns `(fused_distance, fused_crossing, fused_signal_pair, iterations)`
+    summed/counted across every pass.
+    """
+    fused_distance = 0
+    fused_crossing = 0
+    fused_signal_pair = 0
+    iterations = 0
+    for iterations in range(1, CONSOLIDATE_MAX_ITER + 1):
+        d, c, s = _consolidate_pass(w)
+        fused_distance += d
+        fused_crossing += c
+        fused_signal_pair += s
+        if d == 0 and c == 0 and s == 0:
+            break
+    else:
+        log(
+            f"warning: consolidate() hit the {CONSOLIDATE_MAX_ITER}-iteration cap "
+            "without reaching a fixed point"
+        )
+    return fused_distance, fused_crossing, fused_signal_pair, iterations
 
 
 def snap_ends(w: Work, sec) -> None:
@@ -2101,12 +2220,13 @@ def main() -> int:
     w = build_work(g, to_local, signals)
     log(f"folded          {len(w.nodes)} nodes, {len(w.sections)} sections")
 
-    fused_distance, fused_crossing = consolidate(w)
+    fused_distance, fused_crossing, fused_signal_pair, iterations = consolidate(w)
     w.prune_orphans()
     log(
-        f"consolidated    {fused_distance + fused_crossing} nodes fused "
-        f"({fused_distance} by distance <= {CONSOLIDATE_M:.0f} m, "
-        f"{fused_crossing} by shared crossing <= {CROSSING_MAX_M:.0f} m)"
+        f"consolidated    {fused_distance + fused_crossing + fused_signal_pair} nodes fused "
+        f"over {iterations} pass{'es' if iterations != 1 else ''} "
+        f"({fused_distance} distance, {fused_crossing} shared crossing, "
+        f"{fused_signal_pair} signalled pair)"
     )
 
     cstats = clip(w, poly)

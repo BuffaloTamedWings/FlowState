@@ -20,20 +20,20 @@
       "oneway": "forward",
       "why": "Patterson Street east of N Field: the continuation is one-way away from the far node, so nothing can ever feed this edge's backward lane. One-way towards that node is how the street actually runs. (This OSM way is split into two sections by consolidation; the other one, further from N Field, is unaffected.)"
     },
-    "e0061": {
+    "e0060": {
       "osmWayIds": ["1156105484", "9980377"],
       "oneway": "backward",
-      "why": "San Jacinto Place: the only way into the far node is back along this edge, so its forward direction is a dead end."
+      "why": "San Jacinto Place: the only way into the far node is back along this edge, so its forward direction is a dead end. (Was e0061; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on by one.)"
     },
-    "e0332": {
+    "e0329": {
       "osmWayIds": ["1137894676", "1137894677", "90961552"],
       "oneway": "forward",
-      "why": "South Akard between Canton and Cadiz. Akard is one-way through here and Cadiz is one-way away from the node this edge feeds, so the two backward lanes OSM gives this block have nothing that can enter them."
+      "why": "South Akard between Canton and Cadiz. Akard is one-way through here and Cadiz is one-way away from the node this edge feeds, so the two backward lanes OSM gives this block have nothing that can enter them. (Was e0332; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
     },
-    "e0442": {
+    "e0438": {
       "osmWayIds": ["765132832"],
       "oneway": "forward",
-      "why": "Jackson Street east of Lane: Browder is one-way away from the node this edge feeds, so the backward lane is unreachable."
+      "why": "Jackson Street east of Lane: Browder is one-way away from the node this edge feeds, so the backward lane is unreachable. (Was e0442; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
     }
   },
 
@@ -42,21 +42,21 @@
       "osmWayIds": ["278144064"],
       "why": "A crossover between the two carriageways of North Field Street, which is a divided one-way pair here. A car using it arrives heading 140 degrees and the only exit heads -60: a U-turn, and the compile step builds no connector for one, so the edge is a dead end however it is tagged. Deleting it is the honest model -- the alternative is teaching the compile step to connect near-antiparallel *distinct* edges, which is a change to turn semantics, not a data fix."
     },
-    "e0091": {
+    "e0088": {
       "osmWayIds": ["615990124"],
-      "why": "The same crossover, further north on North Field Street (175 degrees)."
+      "why": "The same crossover, further north on North Field Street (175 degrees). (Was e0091; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
     },
-    "e0525": {
+    "e0521": {
       "osmWayIds": ["1035081023"],
-      "why": "The same crossover on North Pearl Street (179 degrees)."
+      "why": "The same crossover on North Pearl Street (179 degrees). (Was e0525; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
+    },
+    "e0077": {
+      "osmWayIds": ["1441771439"],
+      "why": "A secondary_link slip road leaving a node where nothing arrives: its parent street is outside the pull. Two links leave that node and nothing enters it, so no car can ever be on either. (Was e0078; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
     },
     "e0078": {
-      "osmWayIds": ["1441771439"],
-      "why": "A secondary_link slip road leaving a node where nothing arrives: its parent street is outside the pull. Two links leave that node and nothing enters it, so no car can ever be on either."
-    },
-    "e0079": {
       "osmWayIds": ["9945662"],
-      "why": "The other half of the same orphaned pair."
+      "why": "The other half of the same orphaned pair. (Was e0079; the signalled-pair consolidation rule added on 2026-11-30 shifts ids from here on.)"
     }
   },
 
