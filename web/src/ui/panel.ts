@@ -11,7 +11,7 @@
  * wires DOM events to callbacks and calls `render` again after each change.
  */
 
-import type { PlaybackSpeed, Scores } from '@shared/messages.js';
+import type { NodeScore, PlaybackSpeed, Scores } from '@shared/messages.js';
 
 import { formatSimClock } from './clock.js';
 
@@ -50,8 +50,19 @@ export interface PanelMetrics {
   scores: Scores | null;
 }
 
+/** One intersection's score, with the name to show it under. */
+export interface PanelNodeScore {
+  id: string;
+  name: string;
+  score: NodeScore;
+}
+
 export interface PanelState {
   selection: PanelSelectionInfo | null;
+  /** The selected intersection's own score, or null (nothing selected, a road section, or no baseline). */
+  selectedNodeScore: PanelNodeScore | null;
+  /** Every intersection the edits touch (`LayoutState.changedJunctions`), with a score. */
+  changedNodeScores: PanelNodeScore[];
   options: PanelOption[];
   running: boolean;
   dirty: boolean;
@@ -289,7 +300,10 @@ export class Panel {
     const scores = state.metrics?.scores ?? null;
     const comparable = scores && scores.baseline !== null ? scores : null;
     this.scoreEl.style.display = comparable ? 'flex' : 'none';
-    if (comparable) this.renderScores(comparable);
+    if (comparable) {
+      this.renderScores(comparable);
+      this.renderNodeScores(state.selectedNodeScore, state.changedNodeScores);
+    }
 
     // --- Metrics ----------------------------------------------------------
     this.metricsEl.replaceChildren();
@@ -352,6 +366,70 @@ export class Panel {
       this.scoreEl.appendChild(row);
     }
   }
+
+  /**
+   * Per-intersection scores under the overall one: the selected junction in
+   * full, then a compact row per junction the edits touched. Downtown has ~250
+   * junctions, so this is where a handful of edits actually shows up.
+   */
+  private renderNodeScores(selected: PanelNodeScore | null, changed: PanelNodeScore[]): void {
+    if (selected) {
+      const head = el('div', 'panel-score-subhead');
+      head.textContent = 'This intersection';
+      const name = el('div', 'panel-score-junction');
+      name.textContent = selected.name;
+      name.title = selected.name;
+      this.scoreEl.append(head, name);
+      if (selected.score.ready) {
+        this.scoreEl.appendChild(scoreBar('Score', selected.score.score));
+      } else {
+        const note = el('div', 'panel-score-note');
+        note.textContent = `scoring once ${BUSY_NODE_SERVED} cars get through in both runs`;
+        this.scoreEl.appendChild(note);
+      }
+      const line = el('div', 'panel-score-parts');
+      line.textContent = formatNodeScoreLine(selected.score);
+      this.scoreEl.appendChild(line);
+    }
+
+    const rows = changed.filter((c) => c.id !== selected?.id).slice(0, MAX_CHANGED_ROWS);
+    if (rows.length === 0) return;
+    const head = el('div', 'panel-score-subhead');
+    head.textContent = 'Your changes';
+    this.scoreEl.appendChild(head);
+    for (const c of rows) {
+      const row = el('div', 'panel-score-change');
+      const name = el('span', 'panel-score-change-name');
+      name.textContent = c.name;
+      name.title = c.name;
+      const los = el('span', 'panel-score-change-los');
+      los.textContent = `${c.score.baseline.los}\u2192${c.score.edited.los}`;
+      const num = el('span', 'panel-score-value');
+      num.textContent = c.score.ready ? r(c.score.score) : '--';
+      num.style.color = scoreColor(c.score.ready ? c.score.score : 50);
+      row.append(name, los, num);
+      this.scoreEl.appendChild(row);
+    }
+    const more = changed.filter((c) => c.id !== selected?.id).length - rows.length;
+    if (more > 0) {
+      const note = el('div', 'panel-score-note');
+      note.textContent = `+${more} more`;
+      this.scoreEl.appendChild(note);
+    }
+  }
+}
+
+/** A junction needs this many vehicles through it in both runs before its score counts (`BUSY_NODE_SERVED`, `engine/src/score.ts`). */
+const BUSY_NODE_SERVED = 20;
+/** How many changed junctions the panel lists before "+N more". */
+const MAX_CHANGED_ROWS = 6;
+
+/** `LOS C → B · 31s → 14s · 412 → 455 cars`: real layout first, the player's second. */
+export function formatNodeScoreLine(s: NodeScore): string {
+  const b = s.baseline;
+  const e = s.edited;
+  return `LOS ${b.los} \u2192 ${e.los} \u00b7 ${Math.round(b.avgControlDelaySec)}s \u2192 ${Math.round(e.avgControlDelaySec)}s delay \u00b7 ` +
+    `${b.carsServed} \u2192 ${e.carsServed} cars`;
 }
 
 /** Both runs need this many finished trips before the engine calls the scores meaningful (`engine/src/score.ts`). */

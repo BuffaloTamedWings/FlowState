@@ -13,8 +13,9 @@ import type { EngineToUI, MetricsMessage, RunSummary } from '@shared/messages.js
 import type { Scenario } from '@shared/scenario.js';
 import { compileScenario } from '@web/compile/index.js';
 import { EngineHost } from '../src/host.js';
+import { levelOfService } from '../src/metrics.js';
 import { loadNetwork, type Network } from '../src/network.js';
-import { compare, scoreRuns, summarize } from '../src/score.js';
+import { compare, NODE_DELAY_FLOOR_SEC, scoreNodes, scoreRuns, summarize } from '../src/score.js';
 import { Sim } from '../src/sim.js';
 import { readGridRaw, readPreset } from './fixtures.js';
 
@@ -43,6 +44,12 @@ describe('the scoring math', () => {
     expect(s.parts.penalties).toBeGreaterThan(20);
     expect(s.parts.penalties).toBeLessThan(50);
     expect(scoreRuns(summary({ gridlockRemovals: 0 }), summary({ gridlockRemovals: 0 })).parts.penalties).toBe(50);
+  });
+
+  it('per junction: half the delay scores 100, double scores 0 (after the floor)', () => {
+    const f = NODE_DELAY_FLOOR_SEC;
+    expect(compare(10 - f / 2, 20, f, true)).toBeCloseTo(100, 9); // (10-1+2) vs (20+2) = 11 vs 22
+    expect(compare(42, 20, f, true)).toBeCloseTo(0, 9); // 44 vs 22
   });
 
   it('without a baseline every part is 50 and there is nothing to compare', () => {
@@ -100,6 +107,35 @@ describe('scores react to edits on the test grid (tuned morning, 30 min, seeds 1
     const net = withNode('n01', 'roundabout');
     for (const seed of [1, 2, 3]) expect(scores(net, seed).efficiency, `seed ${seed}`).toBeGreaterThan(60);
   });
+
+  const nodeScores = (net: Network, seed: number) => {
+    const a = new Sim(net, morning, seed);
+    const b = new Sim(baseNet, morning, seed);
+    for (let i = 0; i < 18000; i++) { a.step(); b.step(); }
+    return scoreNodes(a, b);
+  };
+
+  it('per junction: the same layout scores 50 at every node, and uncontrolled nodes are left out', () => {
+    const ns = nodeScores(loadNetwork(compileScenario(scenario)), 1);
+    expect(Object.keys(ns).length).toBeGreaterThan(0);
+    for (const n of Object.values(ns)) expect(n.score).toBe(50);
+    for (const [id] of Object.entries(ns)) expect(baseNet.nodes.get(id)!.control).not.toBe('none');
+    expect(ns['n11']!.ready).toBe(true);
+  });
+
+  it('per junction: the roundabout at n01 scores well above 50 at n01, graded on the stop-sign table', () => {
+    for (const seed of [1, 2, 3]) {
+      const n = nodeScores(withNode('n01', 'roundabout'), seed)['n01']!;
+      expect(n.ready, `seed ${seed}`).toBe(true);
+      expect(n.score, `seed ${seed}`).toBeGreaterThan(55);
+      expect(n.edited.los).toBe(levelOfService(n.edited.avgControlDelaySec, 'roundabout'));
+      expect(n.baseline.los).toBe(levelOfService(n.baseline.avgControlDelaySec, baseNet.nodes.get('n01')!.control));
+    }
+  });
+
+  it('per junction: the protected-left trap scores below 50 at n02', () => {
+    for (const seed of [1, 2, 3]) expect(nodeScores(withNode('n02', 'signalProtectedLeft'), seed)['n02']!.score, `seed ${seed}`).toBeLessThan(50);
+  });
 });
 
 describe('the host runs the baseline and sends scores', () => {
@@ -117,6 +153,9 @@ describe('the host runs the baseline and sends scores', () => {
     expect(s.baseline).not.toBeNull();
     expect(s.ready).toBe(true);
     expect(s.overall).toBe(50); // same layout both sides
+    expect(s.nodes).toBeDefined();
+    expect(Object.keys(s.nodes!)).toContain('n11');
+    expect(s.nodes!['n11']!.score).toBe(50);
   });
 
   it('without one: scores are present, 50, with no baseline', () => {
@@ -129,6 +168,7 @@ describe('the host runs the baseline and sends scores', () => {
     expect(s.baseline).toBeNull();
     expect(s.overall).toBe(50);
     expect(s.ready).toBe(false); // nothing much has finished after a minute
+    expect(s.nodes).toBeUndefined();
   });
 
   it('a broken baseline is reported as an error, not a crash', () => {

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { barGeometry, scoreColor } from '@web/ui/panel.js';
+import { barGeometry, formatNodeScoreLine, scoreColor } from '@web/ui/panel.js';
 
 describe('barGeometry', () => {
   it('draws nothing at 50 — no different from the real layout', () => {
@@ -55,5 +55,16 @@ describe('when the score block is shown', () => {
 
   it('shows it once a baseline is present', () => {
     expect(shown({ tripsFinished: 350 })).toBe(true);
+  });
+});
+
+describe('formatNodeScoreLine', () => {
+  it('reads real layout first, the player\'s second', () => {
+    const line = formatNodeScoreLine({
+      score: 80, ready: true,
+      edited: { avgControlDelaySec: 14.2, carsServed: 455, los: 'B' },
+      baseline: { avgControlDelaySec: 31.4, carsServed: 412, los: 'C' },
+    });
+    expect(line).toBe('LOS C \u2192 B \u00b7 31s \u2192 14s delay \u00b7 412 \u2192 455 cars');
   });
 });

@@ -93,6 +93,23 @@ export class LayoutState {
   }
 
   /**
+   * The intersections the player's edits touch: every edited node, plus both
+   * end nodes of every edited road section (a turn lane changes the junction
+   * it feeds). Scenario node order, no duplicates. Each gets its own score in
+   * the panel, since a few edits barely move the overall score downtown.
+   */
+  changedJunctions(): string[] {
+    const touched = new Set<string>();
+    for (const edge of this.scenario.edges) {
+      if (edge.selected !== this.originalEdgeSelected.get(edge.id)) touched.add(edge.from).add(edge.to);
+    }
+    for (const node of this.scenario.nodes) {
+      if (node.selected !== this.originalNodeSelected.get(node.id)) touched.add(node.id);
+    }
+    return this.scenario.nodes.filter((n) => touched.has(n.id)).map((n) => n.id);
+  }
+
+  /**
    * Deterministic hash of the current selections: `edgeId=optionId` and
    * `nodeId=optionId` pairs, in scenario order, joined by `|`. Depends only
    * on the selections, not on how many times or in what order they were

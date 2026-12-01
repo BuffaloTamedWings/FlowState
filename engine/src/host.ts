@@ -28,7 +28,7 @@ import {
   type UIToEngine,
 } from '@shared/messages.js';
 import { loadNetwork } from './network.js';
-import { scoreRuns, summarize } from './score.js';
+import { scoreNodes, scoreRuns, summarize } from './score.js';
 import { Sim } from './sim.js';
 import { computeStats } from './stats.js';
 import { currentPath } from './traffic.js';
@@ -214,6 +214,7 @@ export class EngineHost {
       },
       scores: scoreRuns(summarize(sim), this.baseline ? summarize(this.baseline) : null),
     };
+    if (this.baseline) metrics.scores!.nodes = scoreNodes(sim, this.baseline);
     this.io.post({ type: 'metrics', simTime: sim.time, metrics }, []);
   }
 

@@ -14,8 +14,13 @@
  * Efficiency = delay 50% + throughput 25% + intersection LOS 25%.
  * Happiness  = travel time (TTI) 40% + stopped time 40% + penalties 20%.
  * Overall    = the mean of the two.
+ *
+ * **Per intersection** (`scoreNodes`): the same scale on each junction's average
+ * control delay per vehicle, so the player can see what one edit did locally
+ * even when ~250 junctions keep the overall near 50. Per vehicle, not total, so
+ * an edit that just sends cars down another street isn't counted as a win.
  */
-import type { RunSummary, ScoreParts, Scores } from '@shared/messages.js';
+import type { NodeRunSummary, NodeScore, RunSummary, ScoreParts, Scores } from '@shared/messages.js';
 import { levelOfService, type Los } from './metrics.js';
 import type { Sim } from './sim.js';
 
@@ -23,6 +28,9 @@ import type { Sim } from './sim.js';
 export const BUSY_NODE_SERVED = 20;
 /** Both runs must finish this many trips before scores are `ready`. */
 export const READY_TRIPS = 20;
+
+/** Additive floor on per-junction delay (s/veh): a few seconds either way at a quiet junction is noise. */
+export const NODE_DELAY_FLOOR_SEC = 2;
 
 /** Additive floors per measure (same units as the measure). */
 const FLOOR = {
@@ -98,4 +106,30 @@ export function scoreRuns(edited: RunSummary, baseline: RunSummary | null): Scor
   const happiness = 0.4 * parts.travelTime + 0.4 * parts.stopped + 0.2 * parts.penalties;
   const ready = edited.tripsFinished >= READY_TRIPS && (baseline === null || baseline.tripsFinished >= READY_TRIPS);
   return { efficiency, happiness, overall: (efficiency + happiness) / 2, parts, edited, baseline, ready };
+}
+
+/**
+ * Every intersection, edited run vs baseline, keyed by node ID. Nodes with no
+ * control in either layout are left out (nothing to grade), as are nodes
+ * missing from one of the layouts.
+ */
+export function scoreNodes(edited: Sim, baseline: Sim): Record<string, NodeScore> {
+  const em = edited.metrics.nodes();
+  const bm = baseline.metrics.nodes();
+  const out: Record<string, NodeScore> = {};
+  for (const n of edited.net.nodes.values()) {
+    const bn = baseline.net.nodes.get(n.id);
+    const e = em[n.id];
+    const b = bm[n.id];
+    if (!bn || !e || !b || (n.control === 'none' && bn.control === 'none')) continue;
+    const side = (m: typeof e, control: string): NodeRunSummary =>
+      ({ avgControlDelaySec: m.avgControlDelaySec, carsServed: m.carsServed, los: levelOfService(m.avgControlDelaySec, control) });
+    out[n.id] = {
+      score: compare(e.avgControlDelaySec, b.avgControlDelaySec, NODE_DELAY_FLOOR_SEC, true),
+      edited: side(e, n.control),
+      baseline: side(b, bn.control),
+      ready: e.carsServed >= BUSY_NODE_SERVED && b.carsServed >= BUSY_NODE_SERVED,
+    };
+  }
+  return out;
 }
