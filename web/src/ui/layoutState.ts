@@ -58,6 +58,41 @@ export class LayoutState {
   }
 
   /**
+   * The same scenario with every element back on the option it was built
+   * with -- the real layout, before the player touched anything. This is what
+   * the engine scores the player's edits against (PRD §9.2), so it has to be
+   * a *copy*: the live scenario keeps the edits, and both get compiled.
+   */
+  baselineScenario(): Scenario {
+    const base = cloneScenario(this.scenario);
+    for (const edge of base.edges) {
+      const original = this.originalEdgeSelected.get(edge.id);
+      if (original !== undefined) edge.selected = original;
+    }
+    for (const node of base.nodes) {
+      const original = this.originalNodeSelected.get(node.id);
+      if (original !== undefined) node.selected = original;
+    }
+    return base;
+  }
+
+  /**
+   * True if anything has been changed from the layout this state was built
+   * with. Not the same as `isDirty`, which asks "changed since the last Run";
+   * this one asks "is there anything to score against", and is false on a
+   * layout the player has reverted all the way back.
+   */
+  isEdited(): boolean {
+    for (const edge of this.scenario.edges) {
+      if (edge.selected !== this.originalEdgeSelected.get(edge.id)) return true;
+    }
+    for (const node of this.scenario.nodes) {
+      if (node.selected !== this.originalNodeSelected.get(node.id)) return true;
+    }
+    return false;
+  }
+
+  /**
    * Deterministic hash of the current selections: `edgeId=optionId` and
    * `nodeId=optionId` pairs, in scenario order, joined by `|`. Depends only
    * on the selections, not on how many times or in what order they were

@@ -251,6 +251,7 @@ function metricsSummary(): PanelMetrics | null {
     gridlockRemovals: counts.gridlockRemovals,
     completedTrips: completedTripCount,
     meanTripTimeSec: completedTripCount > 0 ? completedTripTimeSum / completedTripCount : null,
+    scores: latestMetrics.scores ?? null,
   };
 }
 
@@ -435,13 +436,18 @@ async function runOrPause(): Promise<void> {
     client.setWarmupTarget(samePreset && client.simTime > 0 ? client.simTime : null);
 
     const network = compileScenario(layoutState.scenario);
+    // Scoring (PRD §9.2) needs the real layout to compare against, so an
+    // edited scenario is compiled twice and the engine runs both in lockstep.
+    // Only when it *is* edited: an untouched layout would score exactly 50 on
+    // every part, and the second sim would be pure cost for no information.
+    const baseline = layoutState.isEdited() ? compileScenario(layoutState.baselineScenario()) : undefined;
     swapSimNetwork(network);
     recreateCongestionField(network);
     completedTripCount = 0;
     completedTripTimeSum = 0;
     latestMetrics = null;
     client.setSpeed(speed);
-    await client.load(network, currentPreset, currentPreset.seed);
+    await client.load(network, currentPreset, currentPreset.seed, baseline);
     client.run();
     layoutState.markRunBaseline();
     lastRunHash = layoutState.hash();
