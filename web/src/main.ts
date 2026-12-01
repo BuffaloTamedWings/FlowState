@@ -39,7 +39,7 @@ import { heatmapGate, heatmapToggle, shouldRefreshHeatmap } from './ui/heatmapGa
 import { nodesWithLeftTurns } from './ui/leftTurns.js';
 import { decideRunAction } from './ui/runController.js';
 import { isClick, pick, toNdc, type PointerPos } from './ui/picking.js';
-import { Panel, type PanelMetrics, type PanelPreset, type PanelSelectionInfo, type PanelState } from './ui/panel.js';
+import { Panel, type PanelMetrics, type PanelNodeScore, type PanelPreset, type PanelSelectionInfo, type PanelState } from './ui/panel.js';
 import { createTuningPanel } from './ui/tuningPanel.js';
 
 const query = new URLSearchParams(window.location.search);
@@ -292,8 +292,21 @@ function renderPanel(): void {
 
   const heatmapGateResult = currentHeatmapGate();
 
+  // Per-intersection scores (only when the engine is scoring against a baseline).
+  const nodeScores = latestMetrics?.scores?.baseline ? latestMetrics.scores.nodes : undefined;
+  const nodeRow = (id: string): PanelNodeScore | null => {
+    const score = nodeScores?.[id];
+    return score ? { id, name: findNode(id)?.name ?? id, score } : null;
+  };
+  const selectedNodeScore = selection?.kind === 'node' ? nodeRow(selection.id) : null;
+  const changedNodeScores = (layoutState?.changedJunctions() ?? [])
+    .map(nodeRow)
+    .filter((row): row is PanelNodeScore => row !== null);
+
   const state: PanelState = {
     selection: selectionInfo,
+    selectedNodeScore,
+    changedNodeScores,
     options,
     running: client?.running ?? false,
     dirty: layoutState?.isDirty() ?? false,

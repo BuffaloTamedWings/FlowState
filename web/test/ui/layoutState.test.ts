@@ -144,4 +144,15 @@ describe('LayoutState scoring baseline', () => {
     state.revertAll();
     expect(state.baselineScenario()).toEqual(state.scenario);
   });
+
+  it('changedJunctions: edited nodes plus both ends of edited road sections, in scenario order, no duplicates', () => {
+    const state = new LayoutState(loadScenario());
+    expect(state.changedJunctions()).toEqual([]);
+    state.selectNodeOption('n11', 'allStop');
+    expect(state.changedJunctions()).toEqual(['n11']);
+    state.selectEdgeOption('eF5', 'widen'); // bFE -> M
+    expect(state.changedJunctions()).toEqual(['n11', 'bFE', 'M']);
+    state.revertAll();
+    expect(state.changedJunctions()).toEqual([]);
+  });
 });

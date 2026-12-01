@@ -140,6 +140,9 @@ export interface Metrics {
   scores?: Scores;
 }
 
+/** HCM level of service letter (PRD §9.2). */
+export type Los = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+
 /** Raw totals for one run since load: what the scores are built from. */
 export interface RunSummary {
   /** Total vehicle delay, including vehicles still on the map or waiting to enter. */
@@ -151,7 +154,7 @@ export interface RunSummary {
   /** Share (0-1) of busy intersections (≥ 20 vehicles served) at LOS D or better. */
   losShareDOrBetter: number;
   /** Worst LOS letter among busy intersections, or null if none is busy yet. */
-  worstLos: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | null;
+  worstLos: Los | null;
   gridlockRemovals: number;
   parkingFailed: number;
   carsWaitingToEnter: number;
@@ -173,6 +176,27 @@ export interface ScoreParts {
   penalties: number;
 }
 
+/** One intersection's own numbers in one run, since load. */
+export interface NodeRunSummary {
+  avgControlDelaySec: number;
+  carsServed: number;
+  /** Graded on that run's own control (a roundabout in the edit, a signal in the baseline). */
+  los: Los;
+}
+
+/**
+ * One intersection, this run vs the baseline. Downtown has ~250 junctions, so a
+ * single edit barely moves the overall score; this shows what it did locally.
+ */
+export interface NodeScore {
+  /** 0-100, 50 = same as the real layout. From average control delay per vehicle, on the same log2 scale as the parts. */
+  score: number;
+  edited: NodeRunSummary;
+  baseline: NodeRunSummary;
+  /** Both runs have served enough vehicles here (20) for the score to mean much. */
+  ready: boolean;
+}
+
 /**
  * Scores (0-100, 50 = same as Current). Each part compares this run with a
  * baseline run of the unedited layout (same preset and seed) at the same sim
@@ -188,6 +212,11 @@ export interface Scores {
   baseline: RunSummary | null;
   /** False until both runs have finished enough trips for the scores to mean much. */
   ready: boolean;
+  /**
+   * Per intersection, keyed by node ID: only with a baseline, and only for
+   * controlled nodes present in both layouts.
+   */
+  nodes?: Record<string, NodeScore>;
 }
 
 // ---------------------------------------------------------------------------
