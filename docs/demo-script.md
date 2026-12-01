@@ -32,46 +32,80 @@ Numbers on screen: 420 of 511 trips finished, 0 gridlock removals.
 
 ### 2. The trap — the "obvious upgrade" that backfires
 
-Pause. Set the **14 busiest junctions** to **Signal with protected left
-turns**. Run.
+Pause. Walk **Main Street** west to east and set every junction to **Signal
+with protected left turns** — 9 of the 10 offer it. Run.
 
 | | |
 |---|---|
-| **Overall** | **44.7** |
-| Efficiency | 48.5 |
-| Happiness | 40.9 |
-| Total delay | **+3.4%** |
-
-Parts: stopped **35.4**, penalties **39.4**, travel 47.2.
+| **Overall** | **45.4** |
+| Efficiency | 48.2 |
+| Happiness | 42.7 |
+| Total delay | **+4.9%** |
 
 This is the demo's best moment. Protected lefts sound like a strict upgrade —
-they are what a city actually installs at a busy junction — but giving left
-turns their own phase costs every other movement green time, and across 14
-junctions that compounds into more delay, not less. Score and reality agree:
+they are what a city actually installs on a busy corridor — but giving left
+turns their own phase costs every other movement green time, and down a whole
+street that compounds into more delay, not less. Score and reality agree:
 both say worse.
 
-The 14: `n0128 n0197 n0258 n0253 n0235 n0234 n0229 n0210 n0065 n0131 n0167
-n0157 n0163 n0099` (ranked by control delay with ≥25 vehicles served).
+### 3. The fix — give the side streets a stop sign
 
-### 3. The fix — give the side street a stop sign
-
-Revert all. Set the same junctions to **Stop signs on side street** (6 of the
-14 offer it). Run.
+Revert all. Walk the same street and set **Stop signs on side street**
+wherever it is offered — 5 of the 10. Run.
 
 | | |
 |---|---|
-| **Overall** | **53.1** |
-| Efficiency | 50.9 |
-| Happiness | 55.3 |
-| Total delay | **−2.4%** |
+| **Overall** | **51.0** |
+| Efficiency | 50.3 |
+| Happiness | 51.7 |
+| Total delay | **−0.6%** |
 
-Parts: stopped **61.4** — the big mover. Stopping the side street instead of
-cycling a signal keeps the main road running, and the time vehicles spend
-stopped drops sharply.
+Stopping the side street instead of cycling a signal keeps the main road
+running. Smaller in magnitude than the trap, and worth saying out loud: it is
+easier to make traffic worse than better, which is the honest lesson of the
+whole project.
 
-Smaller than the trap in magnitude, and worth saying so out loud: it is easier
-to make traffic worse than better, which is the honest lesson of the whole
-project.
+What the room sees is the contrast — **45.4 → 51.0 on the same street, same
+camera**, nearly six points.
+
+### Main Street, west to east
+
+All ten are currently plain signals. `PL` = offers protected-left (the trap),
+`STOP` = offers stop-signs-on-side-street (the fix).
+
+| id | position | offers | junction |
+|---|---|---|---|
+| `n0108` | (−682, −254) | PL | Main at North Houston |
+| `n0134` | (−517, −210) | PL | Main at North Market |
+| `n0135` | (−436, −187) | PL **STOP** | Main at South Austin |
+| `n0136` | (−352, −165) | PL | Main at North Lamar |
+| `n0066` | (−224, −130) | PL | Main at North Griffin |
+| `n0137` | (−42, −81) | PL **STOP** | Main at North Field |
+| `n0138` | (91, −44) | PL **STOP** | Main at North Akard |
+| `n0139` | (317, 16) | PL | Main at North Ervay |
+| `n0098` | (449, 53) | PL **STOP** | Main at North Saint Paul |
+| `n0094` | (594, 91) | **STOP** | Main at North Harwood |
+
+### Why a street and not the busiest junctions
+
+The 14 busiest junctions score slightly harder (44.7 / 53.1) but they are
+scattered from (−412, −270) to (185, 746) — the full width of the map. On
+stage that is minutes of silent panning and hunting, and one misclick is
+unrecoverable. A street is a line the camera follows and a sentence the room
+already understands.
+
+A *tighter* set does not work either: Commerce Street inside a 300 m box is
+four junctions and scores 49.0, which is indistinguishable from no change. The
+corridor is the smallest unit that registers.
+
+Elm Street is the alternative if Main misbehaves — 11 junctions, trap **46.5**
+(delay +3.4%), fix **51.9** (delay −1.4%), so a slightly stronger fix and a
+slightly weaker trap.
+
+One nuance in case it comes up: protected lefts are *not* universally bad.
+On **Ross Avenue** the same edit cuts total delay **7.9%** (efficiency 53.4),
+because its junction spacing and turn volumes differ. The trap is a trap on
+Main, Elm and Commerce, not a law.
 
 ## What not to demo, and why
 
