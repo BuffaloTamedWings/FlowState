@@ -140,3 +140,32 @@ export function allStopCross(): Network {
     { id: 'as', control: 'allStop', phases: null, inPaths: ARMS.map((a) => `in${a}`), connectors: paths.filter((p) => p.kind === 'connector').map((p) => p.id) },
   ]);
 }
+
+/**
+ * Two signal-free junctions separated by a `middle` lane of `middleLength`
+ * metres: spawn → `in` → C1 → `middle` → C2 → `out` → sink.
+ *
+ * Downtown Dallas is full of blocks a few metres long, and a lane shorter
+ * than one vehicle plus its minimum gap can never satisfy "don't block the
+ * box" — which deadlocked the whole map until `hasRoom` learned to let one
+ * vehicle overhang. `middleLength` is what that turns on.
+ */
+export function shortBlock(middleLength: number): Network {
+  return network(
+    [
+      lane('in', 120, 12, ['C1']),
+      conn('C1', 'in', 'middle', 8, 10),
+      lane('middle', middleLength, 12, ['C2']),
+      conn('C2', 'middle', 'out', 8, 10),
+      lane('out', 120, 12, []),
+    ],
+    [
+      { id: 'src', type: 'edgeSpawn', weight: 1, access: [{ path: 'in', s: 0 }] },
+      { id: 'dst', type: 'edgeSink', weight: 1, access: [{ path: 'out', s: 120 }] },
+    ],
+    [
+      { id: 'n1', control: 'none', phases: null, inPaths: ['in'], connectors: ['C1'] },
+      { id: 'n2', control: 'none', phases: null, inPaths: ['middle'], connectors: ['C2'] },
+    ],
+  );
+}

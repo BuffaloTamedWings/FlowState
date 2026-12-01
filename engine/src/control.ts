@@ -450,7 +450,21 @@ export class Intersections {
       room += this.net.length[path]!;
       if (room >= need) return true;
       const next = this.info[path];
-      if (this.net.isLane[path] === 1 || !next) return false;
+      if (this.net.isLane[path] === 1 || !next) {
+        // A lane too short to ever hold one vehicle can never satisfy `need`,
+        // so demanding it refuses the movement *forever*. Downtown Dallas has
+        // 139 such lanes -- blocks of a few metres between two junctions,
+        // where the compile's MIN_LANE_LENGTH floor of 6 m sits just under the
+        // 6.5 m a car and its gap need -- and that deadlocked the whole
+        // network: 115 of 136 blocked vehicles were waiting on an *empty* exit
+        // they could never be allowed onto, and the map never drained.
+        //
+        // Let one vehicle on anyway. It overhangs into the junction it came
+        // from, which is exactly what happens on a block that short. `claimed`
+        // (negative `room` here) still admits only one at a time, and the next
+        // vehicle sees it as occupied through the `rear` branch above.
+        return this.net.isLane[path] === 1 && this.net.length[path]! < need && room > 0;
+      }
       path = next.to;
     }
     return room >= need;
