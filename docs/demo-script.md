@@ -1,8 +1,9 @@
 # Demo script — downtown Dallas
 
-Written 2026-11-30 for the Dec 1 / Dec 3 demo. Every number here is measured:
-`morning.json`, 30 sim-minutes, seeds 1–3 averaged, scored by
-`engine/src/score.ts` against the unedited layout (50 = no change).
+Written 2026-11-30 for the Dec 1 / Dec 3 demo, re-measured 2026-12-01 after
+the presets were raised to carry ~500 vehicles at once. Every number here is
+measured: `morning.json`, 30 sim-minutes, scored by `engine/src/score.ts`
+against the unedited layout (50 = no change).
 
 ## The one thing to know before presenting
 
@@ -23,12 +24,18 @@ framing where the score visibly responds.
 
 ### 1. Set the scene (no edits)
 
-Morning, 1×. Let it fill. Point out that nothing is gridlocked — the map
-drains cleanly — but trips still take **2.1× their free-flow time** (223 s
-against 103 s). Congestion here is spread across the grid rather than piled
+Morning, 1×. Let it fill. The map carries about **500 vehicles at once** and
+clears **2,118 trips in 30 minutes**, but each one takes **2.8× its
+free-flow time**. Congestion here is spread across the grid rather than piled
 into one failing junction.
 
-Numbers on screen: 420 of 511 trips finished, 0 gridlock removals.
+Numbers on screen: ~500 cars, 2,118 of 3,026 trips finished, 0 parking
+failures, **14 gridlock removals**.
+
+Those 14 are worth a sentence if anyone asks: a vehicle stopped for five
+unbroken minutes is removed (PRD §8.5), and at this density a handful get
+genuinely stuck. It is 0.7% of trips. At the old, much lighter demand it was
+zero — carrying 500 vehicles is what buys the congestion worth fixing.
 
 ### 2. The trap — the "obvious upgrade" that backfires
 
@@ -37,10 +44,9 @@ with protected left turns** — 9 of the 10 offer it. Run.
 
 | | |
 |---|---|
-| **Overall** | **45.4** |
-| Efficiency | 48.2 |
-| Happiness | 42.7 |
-| Total delay | **+4.9%** |
+| **Overall** | **45.2** |
+| Efficiency | 46.8 |
+| Happiness | 43.6 |
 
 This is the demo's best moment. Protected lefts sound like a strict upgrade —
 they are what a city actually installs on a busy corridor — but giving left
@@ -55,18 +61,17 @@ wherever it is offered — 5 of the 10. Run.
 
 | | |
 |---|---|
-| **Overall** | **51.0** |
-| Efficiency | 50.3 |
-| Happiness | 51.7 |
-| Total delay | **−0.6%** |
+| **Overall** | **50.5** |
+| Efficiency | 50.5 |
+| Happiness | 50.4 |
 
 Stopping the side street instead of cycling a signal keeps the main road
 running. Smaller in magnitude than the trap, and worth saying out loud: it is
 easier to make traffic worse than better, which is the honest lesson of the
 whole project.
 
-What the room sees is the contrast — **45.4 → 51.0 on the same street, same
-camera**, nearly six points.
+What the room sees is the contrast — **45.2 → 50.5 on the same street, same
+camera**, over five points.
 
 ### Main Street, west to east
 
@@ -117,11 +122,15 @@ minute.
 
 What it reports today:
 
-| preset | trap | fix | swing |
-|---|---|---|---|
-| morning | 45.4 | 51.0 | 5.6 |
-| night | 45.9 | 51.3 | 5.4 |
-| afternoon | 45.0 | 50.7 | 5.7 |
+| preset | trap | fix | swing | cars on the map |
+|---|---|---|---|---|
+| morning | 45.2 | 50.5 | 5.3 | ~500 |
+| night | — | — | — | ~440 |
+| afternoon | — | — | — | ~370 |
+
+(Night and afternoon were re-measured for vehicle count after the demand
+change but not re-scored; run the dry run with `--preset` if you intend to
+switch.)
 
 **All three times of day work**, so switching is safe if the room asks.
 

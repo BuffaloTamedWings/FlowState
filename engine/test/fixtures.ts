@@ -10,8 +10,14 @@ const DATA = resolve(import.meta.dirname, '../../data');
 export const readGridRaw = (): CompiledNetwork =>
   JSON.parse(readFileSync(resolve(DATA, 'compiled/test-grid.compiled.json'), 'utf8')) as CompiledNetwork;
 export const grid = (): Network => loadNetwork(readGridRaw());
+/**
+ * The **test-grid** presets, from `engine/test/presets/`, not the shipped ones.
+ * `data/presets/` now targets downtown Dallas and carries ~500 vehicles at
+ * once; those curves on the grid's 12 junctions would gridlock it instantly
+ * and take every tuning assertion with them. See that directory's README.
+ */
 export const readPreset = (id: 'morning' | 'afternoon' | 'night'): Preset =>
-  JSON.parse(readFileSync(resolve(DATA, `presets/${id}.json`), 'utf8')) as Preset;
+  JSON.parse(readFileSync(resolve(import.meta.dirname, `presets/${id}.json`), 'utf8')) as Preset;
 
 export function lane(id: string, length: number, speedLimit: number, next: string[]): CompiledPath {
   return { id, kind: 'lane', index: 0, edge: id, dir: 'f', laneIndex: 0, fromNode: 'x', toNode: 'y', length, speedLimit, turns: null, next };
