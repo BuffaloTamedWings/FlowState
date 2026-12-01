@@ -42,7 +42,8 @@ tools/import/.venv/bin/python tools/import/import_osm.py
 
 Steps 3-5 are a loop: dropping an option lets the rotation pull in a
 different one, which may itself be broken, so repeat until the sweep reports
-`0 option(s) break validation`. It took two passes for the current cache.
+`0 option(s) break validation`. It takes two passes from empty on the
+current cache.
 
 Then compile it, which is also how you validate it:
 
@@ -117,14 +118,21 @@ one file. Deterministic: same cache in, byte-identical JSON out.
 Current output, for comparison when something changes:
 
 ```
-371 nodes, 557 edges, 220 points (120 parking), 1.5 MB
-classes   secondary 289, residential 135, tertiary 92, frontage 27, ramp 19
-kinds     intersection 285, boundary 61, rampEnd 15, merge 6, diverge 5
-estimated lanes on 161/557 edges, speed limit on 504/557
+337 nodes, 518 edges, 220 points (120 parking), 1478 KB
+classes   secondary 266, residential 125, tertiary 86, frontage 27, ramp 19
+kinds     intersection 251, boundary 61, rampEnd 15, merge 6, diverge 5
+consolidated 42 nodes over 3 passes (3 distance, 37 shared crossing, 2 signalled pair)
+estimated lanes on 142/518 edges, speed limit on 470/518
 overrides 5 edges made one-way, 5 edges deleted, 1 node orphaned by that
-options   2175 alternatives over 538 edges and 278 nodes, 30 dropped by the sweep
-compile   1551 lanes, 3072 connectors — 0 validation errors
+blocklist 11 options dropped (all `twoWay`)
+compile   1450 lanes, 3006 connectors — 0 validation errors
 ```
+
+Node and edge counts fell against the first import (371 / 557) because
+consolidation now fuses the 2-4 node boxes OSM produces where two divided
+one-way pairs cross — see `consolidate()`. That is also what fixed the
+downtown gridlock: the stub edges between the halves of a split junction
+compiled to lanes too short to hold one vehicle.
 
 Run it with `--no-overrides` to see the raw import (562 edges, 11 compile
 errors), and `--allow-invalid` to get a file out of a run that failed
